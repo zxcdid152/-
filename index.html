@@ -679,6 +679,10 @@ function buildCols(){
     const basis=skip?basisKind(label):null; /* [v6] 시간·일수·시급 열은 명세서 계산방법 근거로 보관 */
     S.cols.push({c,label,group:grp,code:m?m.code:null,conf:m?m.conf:0,why:m?m.why:skip?(basis?`${BASIS_T[basis]} 열 → 금액에서 빼고 명세서 계산방법 근거로 사용`:'시간·일수·날짜 열로 보고 금액에서 제외(틀리면 표준 항목을 고르세요)'):'매핑 실패',skip,basis});
   }
+  /* '연장'·'휴일'처럼 금액 열(연장수당·휴일수당) 이름의 앞부분만 있는 열은 시간 열로 보고 금액에서 뺌 */
+  S.cols.forEach(c=>{if(c.role||c.code||c.skip)return;const n=norm(c.label);if(!n||n.length>4)return;
+    if(!S.cols.some(o=>o!==c&&o.code&&norm(o.label).startsWith(n)&&norm(o.label).length>n.length))return;
+    c.skip=true;c.basis=basisKind(c.label+'시간');c.why=c.basis?`${BASIS_T[c.basis]} 시간 열로 봄 (옆에 같은 이름의 수당 열이 있음) → 금액에서 빼고 계산방법 근거로 사용`:'시간 열로 보고 금액에서 제외';if('skip0' in c)c.skip0=true});
 }
 const effCode=c=>S.colOverride[c.c]!==undefined?(S.colOverride[c.c]||null):c.code;
 const isExcl=c=>S.colOverride[c.c]===''||(c.skip&&S.colOverride[c.c]===undefined);
@@ -2672,21 +2676,21 @@ function plainWhy(r){const L=[];if(r.hold)L.push({t:'이 파일에 표가 여러
     const cause=(c.causes||[]).find(x=>x.k!=='unknown');L.push({t,cell,cause:cause?cause.t:''})});
   r.u.forEach(c=>L.push({t:`“${c.label}” ${won(r.e.unm[c.c])}원이 어떤 항목인지 몰라 명세서에 못 넣었어요`,cell:addr(r.e.r,c.c),cause:''}));
   const ownCalc=['EARN_OT','EARN_NIGHT','EARN_HOLIDAY'].some(c=>r.e.items[c]&&r.e.items[c].amount&&!S.legal.method[c]);
-  const ownL=r.lm.filter(x=>OWNER_LEGAL.includes(x.k));if(ownL.some(x=>x.k==='payday'))L.push({t:'위에 이번 달 월급 주는 날을 넣으면 보낼 수 있어요',cell:'',cause:'',owner:true});if(ownL.some(x=>x.k==='id'))L.push({t:'명세서에 들어갈 생년월일이 대장에 없어요. 아래에 6자리를 넣어 주세요',cell:'',cause:'',owner:true,idIn:true});
+  const ownL=r.lm.filter(x=>OWNER_LEGAL.includes(x.k));if(ownL.some(x=>x.k==='payday'))L.push({t:'위에 이번 달 월급 주는 날을 넣으면 보낼 수 있어요',cell:'',cause:'',owner:true,payIn:true});if(ownL.some(x=>x.k==='id'))L.push({t:'명세서에 들어갈 생년월일이 대장에 없어요. 아래에 6자리를 넣어 주세요',cell:'',cause:'',owner:true,idIn:true});
   r.lm.forEach(x=>{if(OWNER_LEGAL.includes(x.k))return;if(x.k==='calc'&&ownCalc&&/산식 선택/.test(x.need)&&!/시간 수|계산식/.test(x.need)){L.push({t:'연장·야간·휴일수당 계산방법은 직원 수(5명 이상/미만)에 따라 달라요. 아래에서 골라 주세요',cell:'',cause:'',owner:true,size:true});return}L.push({t:ezPlainNeed(x),cell:'',cause:'',calc:x.k==='calc'})});
   return L}
 /* 법정 기재사항 문구를 사장님 말로 */
 function ezPlainNeed(x){let n=String(x.need||'').replace(/ 필요$/,'');
   if(x.k==='calc'){if(/≠/.test(n))return n.split(/,\s*(?=[^,]*:)/).map(z=>z.replace(/^(.+?):\s*고른 산식 계산 ([\d,]+)원\s*≠\s*원본 ([\d,]+)원/,'$1이 시간·시급으로 계산한 $2원과 달라요 (대장 $3원)')).join(' · ');
-    return n.replace(/계산식$/,'계산 방법').replace(/산식 선택/,'계산 방법')+'이 대장에 없어요'}
+    const z=n.replace(/계산식$/,'계산 방법').replace(/산식 선택/,'계산 방법'),c=z.charCodeAt(z.length-1);return z+((c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28)?'이':'가')+' 대장에 없어요'}
   return `명세서에 꼭 들어가야 하는 ${LT(x.k)}이 대장에 없어요${n&&n!==LT(x.k)?' ('+n+')':''}`}
 function ezOwnerNeeds(rows){const pd=!payday(),id=rows.filter(r=>r.lm.some(x=>x.k==='id'));
   const codes=['EARN_OT','EARN_NIGHT','EARN_HOLIDAY'].filter(c=>S.emps.some(e=>e.items[c]&&e.items[c].amount)&&!S.legal.method[c]);return {pd,id,codes}}
 
 /* ---------- 세무사에게 확인 요청 (수세미·유&일·대표님 "토스 정도면 충분", 카톡으로 복사) ---------- */
-function ezAskText(rows){const co=S.company||S.vendor||'저희 사업장',mon=S.payMonth?(+S.payMonth.slice(5))+'월':'이번 달',bad=rows.filter(r=>!r.ok&&plainWhy(r).some(w=>!w.owner&&!/표를 먼저|하나를 먼저/.test(w.t)));
+function ezAskText(rows){const co=S.company||S.vendor||'저희 사업장',mon=S.payMonth?(+S.payMonth.slice(5))+'월':'이번 달',bad=rows.filter(r=>!r.ok&&!r.hold);
   const L=[`[${co}] ${mon} 급여대장 확인 부탁드립니다`,'',`안녕하세요, ${co}입니다. 보내 주신 ${mon} 급여대장(${S.file})으로 명세서를 만들다가 확인이 필요한 곳이 있어 연락드립니다.`,''];let n=0;
-  bad.forEach(r=>{plainWhy(r).filter(w=>!w.owner).forEach(w=>{L.push(`${++n}) ${r.e.name}: ${w.t}${w.cell?` [원본 ${w.cell}]`:''}`);if(w.cause)L.push(`   · 추정 원인(확인 필요): ${w.cause}`)})});
+  bad.forEach(r=>{plainWhy(r).map(w=>w.idIn?Object.assign({},w,{t:'생년월일이 대장에 없어요'}):w.payIn?Object.assign({},w,{t:'임금지급일(월급 주는 날)이 대장에 없어요'}):w.size?Object.assign({},w,{t:'직원 수(5명 이상/미만)에 따라 연장·야간·휴일수당 계산이 달라 기준을 알려 주세요'}):w).filter(w=>!w.owner||w.idIn||w.payIn||w.size).forEach(w=>{L.push(`${++n}) ${r.e.name}: ${w.t}${w.cell?` [원본 ${w.cell}]`:''}`);if(w.cause)L.push(`   · 추정 원인(확인 필요): ${w.cause}`)})});
   active().filter(i=>gateIss(i)&&!(i.sel&&i.sel.r!==undefined)&&i.type!=='UNMAPPED_COLUMN').forEach(i=>L.push(`${++n}) 대장 전체: ${i.msg}`));
   if(!n)L.push('(지금은 확인할 내용이 없습니다.)');
   L.push('',`원본대로가 맞으면 "괜찮아요"라고만 답 주셔도 됩니다. 고친 파일을 주시면 다시 올려 확인하겠습니다.`,'감사합니다.');
@@ -2750,10 +2754,10 @@ function ezCheckView(){const rows=ezRows(),ok=rows.filter(r=>r.ok),bad=rows.filt
     ${own.codes.length?`<div class="ezrow"><span>직원 수 (연장·야간·휴일수당 계산 기준)</span><span class="seg"><button class="btn sm" data-act="ezsize" data-k="ge5">5명 이상</button><button class="btn sm" data-act="ezsize" data-k="lt5">5명 미만</button></span></div><p class="muted" style="font-size:12px">5명 미만이면 가산수당(1.5배)이 의무가 아닙니다(근로기준법 제56조·시행령 별표 1). 고르면 대장 금액과 맞는지 다시 계산합니다.</p>`:''}
     ${own.id.length?`<div class="ezrow"><span>생년월일이 없는 직원 ${own.id.length}명</span><span>${own.id.map(r=>`<label class="ezin">${esc(r.e.name)} <input type="text" inputmode="numeric" maxlength="6" data-legal-id="${r.e.r}" value="${esc(S.legal.idIn[r.e.r]||'')}" placeholder="생년월일 6자리" style="width:120px"></label>`).join(' ')}</span></div>`:''}</div>`:'';
   const card=r=>{const H=Object.keys(VAR_ITEM).map(c=>calcOf(r.e,c)).filter(x=>x&&!x.ok&&(x.miss||[]).some(m=>/시간 수/.test(m)));
-    const hm=EZ.hmsg&&String(EZ.hmsg.r)===String(r.e.r);const W=plainWhy(r).filter(w=>!(H.length&&w.calc)&&!(hm&&w.owner));
+    const hm=EZ.hmsg&&String(EZ.hmsg.r)===String(r.e.r);const W=plainWhy(r).filter(w=>!(H.length&&w.calc)&&!(hm&&w.owner));const WL=W.filter(w=>!w.idIn&&!w.payIn);
     return `<div class="ezp bad"><div class="ezpn"><b>${esc(r.e.name)}</b> <span class="muted">실수령 ${won(r.e.net)}원</span>${r.asked?` <span class="pill info">세무사·노무사에게 물어봄 ${esc(fmtAt(r.asked))}</span>`:''}</div>
-    ${W.length||(!H.length&&!hm)?`<ul class="ezwhy">${W.map(w=>`<li>${esc(w.t)}${w.cell?` <span class="muted mono" style="font-size:11.5px">${esc(w.cell)}</span>`:''}</li>`).join('')||'<li>명세서 필수 정보를 채우면 보낼 수 있어요</li>'}</ul>`:''}
-    ${W.some(w=>w.idIn)?`<div class="ezhrs"><label>생년월일 <input type="text" inputmode="numeric" maxlength="6" data-legal-id="${r.e.r}" value="${esc(S.legal.idIn[r.e.r]||'')}" placeholder="예: 900101" style="width:120px"></label></div>`:''}${W.some(w=>w.size)&&!hm?`<div class="ezhrs"><button class="btn sm" data-act="ezsize" data-k="ge5">5명 이상</button><button class="btn sm" data-act="ezsize" data-k="lt5">5명 미만</button></div>`:''}${H.length?`<div class="ezhrs">${H.map(x=>`<label>${esc(x.t)} 시간 수 <input type="number" inputmode="decimal" min="0" step="0.5" data-ezhrs="${r.e.r}|${x.code}" value="${esc(S.legal.hrs[r.e.r+'|'+x.code]??'')}" placeholder="예: 8" style="width:90px"> 시간</label>`).join('')}<button class="btn sm pri" data-act="ezhrsok" data-r="${r.e.r}">확인</button></div>`:''}${EZ.hmsg&&String(EZ.hmsg.r)===String(r.e.r)?`<div class="ezhrs"><span class="pill warn">${esc(EZ.hmsg.t)}</span>${/직원 수/.test(EZ.hmsg.t)?`<button class="btn sm" data-act="ezsize" data-k="ge5">5명 이상</button><button class="btn sm" data-act="ezsize" data-k="lt5">5명 미만</button>`:''}</div>`:''}
+    
+    ${W.some(w=>w.idIn)?`<div class="ezhrs"><label>생년월일 6자리 <input type="text" inputmode="numeric" maxlength="6" data-legal-id="${r.e.r}" value="${esc(S.legal.idIn[r.e.r]||'')}" placeholder="예: 900101" style="width:120px"></label></div>`:''}${W.some(w=>w.size)&&!hm?`<div class="ezhrs"><button class="btn sm" data-act="ezsize" data-k="ge5">5명 이상</button><button class="btn sm" data-act="ezsize" data-k="lt5">5명 미만</button></div>`:''}${H.length?`<div class="ezhrs">${H.map(x=>`<label>${esc(x.t)} 시간 수 <input type="number" inputmode="decimal" min="0" step="0.5" data-ezhrs="${r.e.r}|${x.code}" value="${esc(S.legal.hrs[r.e.r+'|'+x.code]??'')}" placeholder="예: 8" style="width:90px"> 시간</label>`).join('')}<button class="btn sm pri" data-act="ezhrsok" data-r="${r.e.r}">확인</button></div>`:''}${EZ.hmsg&&String(EZ.hmsg.r)===String(r.e.r)?`<div class="ezhrs"><span class="pill warn">${esc(EZ.hmsg.t)}</span>${/직원 수/.test(EZ.hmsg.t)?`<button class="btn sm" data-act="ezsize" data-k="ge5">5명 이상</button><button class="btn sm" data-act="ezsize" data-k="lt5">5명 미만</button>`:''}</div>`:''}
     ${H.length||hm?'':(S.ezOkd||{})[r.e.r]?`<div class="ezpa"><span class="pill ok">세무사·노무사 확인 완료 · 남은 칸만 채우면 보낼 수 있어요</span><button class="btn sm" data-act="ezslip" data-r="${r.e.r}">명세서 보기</button></div>`:r.iss.length||r.lm.some(x=>x.k==='calc')?`<div class="ezpa"><button class="btn sm" data-act="ezok" data-r="${r.e.r}" title="세무사·노무사가 원본이 맞다고 답했을 때">세무사·노무사가 괜찮대요 → 보내기에 넣기</button><button class="btn sm" data-act="ezslip" data-r="${r.e.r}">명세서 보기</button></div>`:''}</div>`};
   return `${ezHead()}${EZ.flash?`<div class="pill ok ezfixed" style="display:block">${esc(EZ.flash)}</div>`:''}${fixed.length?`<div class="pill ok ezfixed">다시 올린 파일에서 해결됨: ${esc(fixed.join(', '))}</div>`:''}${tbl}
    <div class="ezsum"><div class="ezs ok"><b>${ok.length}명</b><span>바로 보낼 수 있어요</span></div><div class="ezs ${bad.length?'bad':'ok'}"><b>${bad.length}명</b><span>${bad.length?'세무사·노무사 확인이 필요해요':'확인할 것 없음'}</span></div></div>
