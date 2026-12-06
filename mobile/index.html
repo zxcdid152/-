@@ -1140,7 +1140,7 @@ function render(){
   saveWork();
 }
 function viewUpload(){
-  return `${loginBtn()}<div class="home land"><h1 class="wm">${'명세똑똑'}</h1>
+  return `<div class="home land"><h1 class="wm">${'명세똑똑'}</h1>
    <p class="lead2">세무사·노무사에게 받은 급여대장을 올리면<br>직원별 급여명세서를 <b>카톡·문자·메일</b>로 보내 드려요</p>
    <div class="drop big" id="drop"><span>급여대장 파일을 끌어다 놓으세요 <small class="muted">(엑셀·CSV·PDF, 여러 개 가능)</small></span><label class="pillbtn" style="cursor:pointer">급여대장 올리기<input id="file" type="file" accept=".xlsx,.xls,.csv,.pdf" multiple hidden></label></div>
    ${S.error?`<p class="pill err">${esc(S.error)}</p>`:''}
@@ -2992,31 +2992,8 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('[data-act]');
   if(a==='navmenu'){NAVOPEN=!NAVOPEN;render()}else if(a==='navback'){NAVOPEN=false;navBack()}else if(a==='navto'){navTo(t.dataset.k)}
   else if(NAVOPEN&&!t.closest('#qnav')){NAVOPEN=false}});
 
-/* ---------- 시연용 로그인 (재준 12/1): 공용 계정 하나, 로그인해야 파일 올리기 ----------
-   정적 사이트라 진짜 보안이 아님(브라우저 안에서만 확인). 시연 접근을 나누는 용도. */
-const LOGIN_KEY='msdd-login-v1',LOGIN_H='19bb8d0445c371d079acf1cfd66319948923822651c000dad6cc8e34e5253e58';
-let LOGIN=lsGet(LOGIN_KEY,null),LOGIN_PEND=null;
-const loginBtn=()=>`<div class="loginbar">${LOGIN?`<span class="muted">${esc(LOGIN.id)} 님</span><button class="btn sm" data-act="logout">로그아웃</button>`:`<button class="btn sm loginbtn" data-act="loginopen"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>로그인</button>`}</div>`;
-async function sha256hex(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-function loginOpen(pend){if(pend!==undefined)LOGIN_PEND=pend;let m=document.getElementById('loginm');if(!m){m=document.createElement('div');m.id='loginm';document.body.appendChild(m)}
-  m.innerHTML=`<div class="lgback" data-act="loginclose"></div><form class="lgbox" id="lgform" autocomplete="on"><h2>로그인</h2><p class="muted" style="font-size:13px;margin:0 0 10px">사장님·담당자 계정으로 로그인하면 급여대장을 올릴 수 있어요.</p>
-   <label>아이디<input name="uid" type="text" autocomplete="username" required></label><label>비밀번호<input name="upw" type="password" autocomplete="current-password" required></label>
-   <p class="pill err" id="lgerr" hidden></p><div class="ezbtns"><button type="button" class="btn" data-act="loginclose">닫기</button><button type="submit" class="btn pri">로그인</button></div></form>`;
-  m.hidden=false;setTimeout(()=>{const i=m.querySelector('input[name=uid]');if(i)i.focus()},30)}
-function loginClose(){const m=document.getElementById('loginm');if(m){m.hidden=true;m.innerHTML=''}LOGIN_PEND=null}
-document.addEventListener('submit',async ev=>{if(ev.target.getAttribute('id')!=='lgform')return;ev.preventDefault();const f=ev.target,id=f.elements['uid'].value.trim(),pw=f.elements['upw'].value,err=f.querySelector('#lgerr');
-  let ok=false;try{ok=(await sha256hex(id+':'+pw))===LOGIN_H}catch(_){ok=false}
-  if(!ok){err.hidden=false;err.textContent='아이디 또는 비밀번호가 맞지 않아요.';return}
-  LOGIN={id,at:nowStr()};lsPut(LOGIN_KEY,LOGIN);const pend=LOGIN_PEND;loginClose();render();
-  if(pend&&pend.files){pend.files.length>1?loadFiles(pend.files):loadFile(pend.files[0])}
-  else if(pend&&pend.input){const i=document.getElementById(pend.input);if(i)i.click()}});
-/* 로그인 전에는 파일 올리기 막기: 파일 칸 누르기 · 끌어다 놓기 */
-window.addEventListener('click',ev=>{if(LOGIN)return;const lb=ev.target.closest('label'),inp=ev.target.matches&&ev.target.matches('input[type=file]')?ev.target:lb&&lb.querySelector('input[type=file]');
-  if(!inp)return;ev.preventDefault();ev.stopImmediatePropagation();loginOpen({input:inp.id})},true);
-window.addEventListener('drop',ev=>{if(LOGIN)return;if(!document.getElementById('drop'))return;ev.preventDefault();ev.stopImmediatePropagation();const d=document.getElementById('drop');if(d)d.classList.remove('over');
-  const fs=[...((ev.dataTransfer||{}).files||[])];loginOpen(fs.length?{files:fs}:null)},true);
-document.addEventListener('click',ev=>{const t=ev.target.closest('[data-act]');if(!t)return;const a=t.dataset.act;
-  if(a==='loginopen')loginOpen(null);else if(a==='loginclose')loginClose();else if(a==='logout'){LOGIN=null;try{localStorage.removeItem(LOGIN_KEY)}catch(_){}render()}});
+/* 시연용 로그인은 12/6 제거(재준: 발표 피드백 '첫 화면 아이디·비밀번호 없어도 됨'). 바로 파일을 올림 */
+try{localStorage.removeItem('msdd-login-v1')}catch(_){}
 
 render();
 if(window.claude&&claude.use){
@@ -3181,7 +3158,7 @@ document.addEventListener('change',ev=>{const t=ev.target;if(!t.dataset||t.datas
 function sampleBtn(){const d=document.querySelector('.home.land .drop.big');if(!d||d.querySelector('.msample'))return;
   d.insertAdjacentHTML('beforeend','<button type="button" class="btn big msample" data-msample>샘플 대장으로 해보기</button><small>카페소라결 성수 11월 · 가상 직원 5명 · 1명은 번호 없음</small>')}
 document.addEventListener('click',async ev=>{const t=ev.target.closest('[data-msample]');if(!t)return;ev.preventDefault();ev.stopPropagation();
-  /* 샘플은 로그인 없이(가상 데이터). 내 파일 올리기는 원본처럼 로그인 필요 */
+  /* 가상 데이터 */
   t.disabled=true;t.textContent='샘플 불러오는 중…';
   try{await loadBookFile(b64file(SAMPLE_FILES.biz));await loadBookFile(b64file(SAMPLE_FILES.contacts))}catch(_){}
   MS.sample=true;loadFile(b64file(SAMPLE_FILES.ledger))},true);
