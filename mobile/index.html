@@ -678,7 +678,7 @@ const tLabel=t=>t?`${t.sheet}${t.own?' · '+t.own.slice(0,40):''} · 귀속월 $
 const TBL_KEY='payslip_table_v1:';let MONTH_GUESS=false;
 function analyze(){
   const T=findTables();
-  if(!T.length){S.error=S.src&&S.src.kind==='pdf'?`PDF에서 급여 표를 찾지 못했습니다. 읽은 글자 예: “${Object.values(S.sheets).flat(2).filter(v=>typeof v==='string'&&v.trim()).slice(0,12).join(' ').slice(0,80)}”. 글자가 깨져 보이면 PDF 글꼴 문제이니 엑셀·CSV 원본을 받아 주세요.`:'급여대장으로 보이는 시트를 찾지 못했습니다. 헤더(성명·기본급 등)가 있는 파일인지 확인하세요.';return false}
+  if(!T.length){S.error=S.src&&S.src.ocr?`스캔본을 글자 인식(OCR)으로 읽었지만 급여 표의 머리글(성명·기본급 같은 칸 이름)을 알아보지 못했습니다. 글자가 작거나 흐린 스캔이면 300dpi 이상으로 다시 스캔하거나, 엑셀·CSV 원본을 받아 주세요. 읽은 글자 예: “${Object.values(S.sheets).flat(2).filter(v=>typeof v==='string'&&v.trim()).slice(0,12).join(' ').slice(0,80)}”`:S.src&&S.src.kind==='pdf'?`PDF에서 급여 표를 찾지 못했습니다. 읽은 글자 예: “${Object.values(S.sheets).flat(2).filter(v=>typeof v==='string'&&v.trim()).slice(0,12).join(' ').slice(0,80)}”. 글자가 깨져 보이면 PDF 글꼴 문제이니 엑셀·CSV 원본을 받아 주세요.`:'급여대장으로 보이는 시트를 찾지 못했습니다. 헤더(성명·기본급 등)가 있는 파일인지 확인하세요.';return false}
   let pick=S.tablePick,why=S.tableWhy||'';
   if(pick==null&&T.length>1&&S.file){try{const w=JSON.parse(localStorage.getItem(TBL_KEY+S.file+'|'+(S.fsize||''))||'null');if(w&&T[w.i]&&tLabel(T[w.i])===w.label){pick=w.i;S.tableOk=true;why='지난번에 확정한 표'}}catch(_){}}
   if(pick==null||!T[pick]){const ms=new Set(T.map(t=>t.month).filter(Boolean));
@@ -719,7 +719,7 @@ function analyze(){
     const u=ut?(ut[1]||ut[2]||ut[3]):'';S.unit=u==='천'?1000:u==='만'?10000:u==='백만'?1000000:1;S.unitTxt=ut?ut[0]:''}
   const tot=S.cols.filter(x=>!x.role&&x.code&&STD[x.code].kind==='total').map(x=>STD[x.code].label);
   const fxN=S.fx&&S.fx[S.sheetName]?Object.keys(S.fx[S.sheetName]).length:0;
-  S.fmt=[...(S.src&&S.src.kind==='csv'?[`CSV 파일 (${S.src.enc})`]:[]),...(S.src&&S.src.kind==='pdf'?[`PDF ${S.src.pages}쪽 → 글자 위치로 표를 다시 만들어 읽음 (출처는 “n번째 줄 n번째 칸”)`]:[]),
+  S.fmt=[...(S.src&&S.src.kind==='csv'?[`CSV 파일 (${S.src.enc})`]:[]),...(S.src&&S.src.kind==='pdf'?[`PDF ${S.src.pages}쪽 → 글자 위치로 표를 다시 만들어 읽음 (출처는 “n번째 줄 n번째 칸”)`]:[]),...(S.src&&S.src.ocr?[`스캔본 ${S.src.ocr.join('·')}쪽은 글자 인식(OCR)으로 읽음 → 모든 금액 원본 대조 필요`]:[]),
     ...(best.slip?[`직원 1명 = 시트 1장인 명세서형 양식 → 시트 ${best.slips.length}장을 한 표로 모음`]:[]),...(S.unit>1?[`금액 단위 “${S.unitTxt}” → 모든 금액 ×${S.unit.toLocaleString()}로 읽음`]:[]),
     ...(S.monthGuess?[`귀속월 ${S.payMonth}: 원본에 연도가 없어 올해로 추정(확인 필요)`]:[]),...(S.nameGuess?[`성명 열 제목이 “${S.nameGuess}” → 이름처럼 보이는 열을 성명으로 봄`]:[]),...(T.length>1?[`급여 표 ${T.length}개 발견 → “${tLabel(T[pick])}” 사용 (${why})`]:[]),...(fxN?[`원본 수식 ${fxN}개 읽음 → 합계가 안 맞으면 수식에서 원인을 찾음`]:[]),best.tr?'항목이 세로로 놓인 양식 → 가로/세로 방향을 바꿔 읽음':'직원이 행으로 놓인 표준형 양식',
     S.twoRow?'헤더가 2줄 → 위·아래 줄을 합쳐 읽음 (세로 병합 셀의 사원명·차인지급액 등 복원)':S.useGroup?'지급/공제 구역이 나뉜 2단 헤더 (병합 셀 채움)':'단일 행 헤더',
@@ -802,6 +802,13 @@ function makeIssues(){setRatesFor((S.payMonth||'').slice(0,4));
   const out=[],P=(key,level,type,msg,sel,hint)=>out.push({key,level,type,msg,sel,hint});
   const seen={};
   (S.cross||[]).forEach(x=>P(`cross|${x.r}|${x.code}`,'error','SOURCE_DIFF',`${x.name}: ${STD[x.code].label} ${won(x.me)}원 — 같은 달 다른 파일 “${x.file}”에는 ${won(x.other)}원`,{t:'item',r:x.r,code:x.code},'같은 사업장·같은 달 파일 두 개의 금액이 다릅니다. 한쪽만 고치고 다른 쪽은 안 고쳤을 수 있으니 어느 파일이 최신인지 사무소에 확인하세요.'));
+  if(S.src&&S.src.ocr){const cf=(S.src.conf||{})[S.sheetName]||[],cOf=(r,c)=>{const p=rawPos(r,c),v=(cf[p.r]||[])[p.c];return v==null?null:v};
+    P('ocr','warn','OCR_FILE',`스캔 PDF(${S.src.ocr.join('·')}쪽)를 글자 인식(OCR)으로 읽었습니다. 직원마다 금액을 원본과 대조해야 보낼 수 있어요`,{t:'file'},'글자 인식은 숫자 0↔8, 1↔7, 3↔8이나 쉼표·점을 잘못 읽을 수 있습니다. 직원별 “확인 필요”에서 원본 위치를 보고 맞춰 본 뒤 원본대로 진행해 주세요.');
+    S.emps.forEach(e=>{const cells=S.cols.filter(c=>!isExcl(c)&&(c.role==='name'||effCode(c))).map(c=>{const v=(S.grid[e.r]||[])[c.c];if(v===''||v==null)return null;return {c,v,cf:cOf(e.r,c.c)}}).filter(Boolean);
+      const low=cells.filter(x=>x.cf!=null&&x.cf<85).sort((a,b)=>a.cf-b.cf),first=low[0]||cells.find(x=>x.c.role!=='name')||cells[0];
+      P(`ocr|${e.r}`,'error','OCR_CHECK',`${e.name}: 스캔본을 글자 인식으로 읽은 금액이에요. 원본과 대조해 주세요`+(low.length?` — 인식이 흐린 칸 ${low.length}개: `+low.slice(0,3).map(x=>`${x.c.label} “${x.v}” (${addr(e.r,x.c.c)}, 인식 ${x.cf}%)`).join(', '):` — 흐린 칸은 없음`),{t:'emp',r:e.r},
+        `읽은 칸 ${cells.length}개 모두 원본 위치(“PDF n쪽 n번째 줄 n번째 칸”)가 붙어 있습니다. 숫자가 원본과 같으면 원본대로 진행, 다르면 금액을 고쳐 주세요.`);
+      out[out.length-1].ctx={cell:first?addr(e.r,first.c.c):''}})}
   if(S.unit>1)P('unit','warn','UNIT_SCALE',`금액 단위가 “${S.unitTxt}”라 모든 금액을 ×${S.unit.toLocaleString()}로 읽었습니다`,{t:'file'},'원본 제목·헤더의 단위 표시를 근거로 바꿨습니다. 단위가 맞는지 한 번 확인하세요.');
   if(S.totRow!=null&&S.emps.length>1){const tr=S.grid[S.totRow]||[],above=S.emps.filter(e=>e.r<S.totRow);
     const mm=[];S.cols.filter(c=>!c.role&&!isExcl(c)&&effCode(c)).forEach(c=>{const t0=parseNum(tr[c.c]);if(t0===null||t0===0&&!above.some(e=>parseNum((S.grid[e.r]||[])[c.c])))return;
@@ -904,8 +911,8 @@ function fxCause(e,col,w){const f=fxAt(e.r,col);if(f===undefined)return [];const
   if(!out.length&&diffPeer)out.push({k:'formula',t:`원본 ${cell} 수식 =${f} 이(가) 같은 열 다른 직원 칸(${addr(ex.r,col)} =${ex.f})과 모양이 다릅니다.`,fx:{cell,f}});
   return out}
 const needPick=()=>!!(S.tables&&S.tables.length>1&&!S.tableOk&&!(S.resolved&&S.resolved.table));
-const ISSUE_TYPE={DAILY_WORKER:'일용직 대장',LOCAL_TAX:'지방소득세 10%',SOURCE_DIFF:'파일 간 금액 다름',UNIT_SCALE:'금액 단위',TOTAL_ROW:'합계 행 불일치',UNIT_SUSPECT:'단위 섞임 의심',DUP_ID:'사번 중복',SHEET_NAME:'시트 이름 ≠ 성명',TABLE_PICK:'표 선택',PAYDAY_EARLY:'지급일 확인',AFTER_TOTAL:'합계 아래 행',SUM_MISMATCH:'합계 불일치',ROUNDING:'절사 의심',UNMAPPED_COLUMN:'매핑 안 된 열',LOW_CONFIDENCE:'추정 매핑',MISSING_VALUE:'빈 값',DUPLICATE_EMP:'같은 이름',NEGATIVE:'음수 금액',RATE_ANOMALY:'요율·한도 참고',CALC_MISMATCH:'시간×시급 불일치'};
-const RESOLVE_PRESET={LOCAL_TAX:['사무소 확인 완료','원본 금액 맞음 확인'],SOURCE_DIFF:['이 파일이 최신 — 사무소 확인'],UNIT_SCALE:['단위 맞음 확인'],TOTAL_ROW:['합계 행만 틀림 확인','사무소 확인 완료'],UNIT_SUSPECT:['원본 숫자 맞음 확인'],DUP_ID:['사무소 확인 완료'],SHEET_NAME:['성명 칸이 맞음 확인'],TABLE_PICK:[],PAYDAY_EARLY:['원본 지급일 맞음 확인','사무소 확인 완료'],AFTER_TOTAL:['입사자 추가 확인','사무소 확인 완료'],SUM_MISMATCH:['원본 확인함 — 원본 합계 오타','거래처 확인 완료','계산값으로 진행'],ROUNDING:['원 단위 절사 확인'],UNMAPPED_COLUMN:['금액 아님 확인','명세서에 넣지 않음 확인'],
+const ISSUE_TYPE={OCR_FILE:'스캔본 글자 인식',OCR_CHECK:'글자 인식 확인 필요',DAILY_WORKER:'일용직 대장',LOCAL_TAX:'지방소득세 10%',SOURCE_DIFF:'파일 간 금액 다름',UNIT_SCALE:'금액 단위',TOTAL_ROW:'합계 행 불일치',UNIT_SUSPECT:'단위 섞임 의심',DUP_ID:'사번 중복',SHEET_NAME:'시트 이름 ≠ 성명',TABLE_PICK:'표 선택',PAYDAY_EARLY:'지급일 확인',AFTER_TOTAL:'합계 아래 행',SUM_MISMATCH:'합계 불일치',ROUNDING:'절사 의심',UNMAPPED_COLUMN:'매핑 안 된 열',LOW_CONFIDENCE:'추정 매핑',MISSING_VALUE:'빈 값',DUPLICATE_EMP:'같은 이름',NEGATIVE:'음수 금액',RATE_ANOMALY:'요율·한도 참고',CALC_MISMATCH:'시간×시급 불일치'};
+const RESOLVE_PRESET={OCR_CHECK:['원본과 대조함 — 금액 같음','사무소 확인 완료'],OCR_FILE:['원본 대조 확인'],LOCAL_TAX:['사무소 확인 완료','원본 금액 맞음 확인'],SOURCE_DIFF:['이 파일이 최신 — 사무소 확인'],UNIT_SCALE:['단위 맞음 확인'],TOTAL_ROW:['합계 행만 틀림 확인','사무소 확인 완료'],UNIT_SUSPECT:['원본 숫자 맞음 확인'],DUP_ID:['사무소 확인 완료'],SHEET_NAME:['성명 칸이 맞음 확인'],TABLE_PICK:[],PAYDAY_EARLY:['원본 지급일 맞음 확인','사무소 확인 완료'],AFTER_TOTAL:['입사자 추가 확인','사무소 확인 완료'],SUM_MISMATCH:['원본 확인함 — 원본 합계 오타','거래처 확인 완료','계산값으로 진행'],ROUNDING:['원 단위 절사 확인'],UNMAPPED_COLUMN:['금액 아님 확인','명세서에 넣지 않음 확인'],
   LOW_CONFIDENCE:['원본 확인함 — 매핑 맞음'],MISSING_VALUE:['원본 확인함'],DUPLICATE_EMP:['동명이인 확인(생년월일·사번 다름)','중복 행 — 한 행 발송 제외'],NEGATIVE:['정산·환급 맞음','거래처 확인 완료'],RATE_ANOMALY:['보수월액 기준이라 정상','신규 입사·중도 퇴사','거래처 확인 완료'],CALC_MISMATCH:['거래처 확인 — 원본 기본급이 맞음','기본급을 시간×시급 값으로 고침']};
 function guideOf(i){
   const e=i.sel&&i.sel.r!==undefined?S.emps.find(x=>x.r===i.sel.r):null,c=i.ctx||{};
@@ -1012,28 +1019,79 @@ async function readBook(f){const ext=((f.name||'').split('.').pop()||'').toLower
     return {sheets,fx:{},src:{kind:'csv',enc}}}
   const wb=XLSX.read(buf,{type:'array'});const sheets={};wb.SheetNames.forEach(n=>{sheets[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''})});
   return {sheets,fx:readFx(wb),src:{kind:'xlsx'}}}
-async function readPdf(buf){const lib=await loadPdfJs();const doc=await lib.getDocument({data:new Uint8Array(buf),cMapUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',cMapPacked:true,standardFontDataUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/standard_fonts/'}).promise;const sheets={};let n=0;
+async function readPdf(buf){const lib=await loadPdfJs();const doc=await lib.getDocument({data:new Uint8Array(buf),cMapUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',cMapPacked:true,standardFontDataUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/standard_fonts/'}).promise;let sheets={};let n=0;const scan=[],conf={};
   for(let p=1;p<=doc.numPages;p++){const pg=await doc.getPage(p),tc=await pg.getTextContent(),items=[];
     tc.items.forEach(i=>{if(!i.str||!i.str.trim())return;const x=i.transform[4],y=i.transform[5],h=Math.abs(i.transform[3])||i.height||8,w=i.width||i.str.length*h*.5,cw=w/Math.max(1,i.str.length);
       i.str.replace(/\S+(?: \S+)*/g,(t,off)=>{items.push({s:t,x:x+off*cw,w:t.length*cw,y,h});return t})});
-    n+=items.length;if(items.length)sheets[`PDF ${p}쪽`]=pdfGrid(items)}
-  if(!n)throw new Error('글자가 없는 PDF(스캔 이미지)입니다. 엑셀·CSV나 글자를 고를 수 있는 PDF를 받아 주세요.');
-  return {sheets,fx:{},src:{kind:'pdf',pages:doc.numPages}}}
+    n+=items.length;if(items.length){const g=pdfGrid(items);delete g.conf;sheets[`PDF ${p}쪽`]=g}else scan.push([p,pg])}
+  if(scan.length){const T=await loadOcr();ocrNote('스캔본 글자 인식 준비 중… (처음 한 번은 인식 도구를 받느라 조금 걸려요)');let k=0;
+    const wk=await T.createWorker('kor',1,{...OCR_OPT,logger:m=>{if(m.status==='recognizing text')ocrNote(`스캔본 글자 인식 중 ${k}/${scan.length}쪽 · ${Math.round(m.progress*100)}%`)}});
+    try{for(const [p,pg] of scan){k++;const its=await ocrPage(pg,wk);n+=its.length;if(its.length){const g=pdfGrid(its),nm=`PDF ${p}쪽`;conf[nm]=g.conf;delete g.conf;sheets[nm]=g}}}
+    finally{try{await wk.terminate()}catch(_){}ocrNote('')}
+    const ord={};Object.keys(sheets).sort((a,b)=>parseInt(a.slice(4))-parseInt(b.slice(4))).forEach(x=>ord[x]=sheets[x]);sheets=ord}
+  if(!n)throw new Error(scan.length?'스캔 PDF에서 글자를 읽지 못했습니다. 더 선명하게 스캔하거나 엑셀·CSV 원본을 받아 주세요.':'PDF에 글자가 없습니다. 엑셀·CSV 원본을 받아 주세요.');
+  return {sheets,fx:{},src:{kind:'pdf',pages:doc.numPages,ocr:scan.length?scan.map(x=>x[0]):null,conf}}}
+/* [OCR] 스캔 PDF: 글자 없는 쪽만 브라우저 안에서 글자 인식(Tesseract.js). 파일은 기기 밖으로 나가지 않음(인식 도구·한글 글꼴 자료만 받아옴) */
+const OCR_SRC='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
+  OCR_OPT={workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/kor@1.0.0/4.0.0'};
+async function loadOcr(){if(window.Tesseract)return window.Tesseract;
+  await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=OCR_SRC;sc.onload=ok;sc.onerror=()=>no(new Error('스캔본 글자 인식 도구를 불러오지 못했습니다(인터넷 연결 확인)'));document.head.appendChild(sc)});return window.Tesseract}
+function ocrNote(t){let d=document.getElementById('ocrnote');if(!t){if(d)d.remove();return}
+  if(!d){d=document.createElement('div');d.id='ocrnote';d.setAttribute('role','status');d.style.cssText='position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;background:#1f2937;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.25);max-width:calc(100vw - 32px)';document.body.appendChild(d)}d.textContent=t}
+const ocrNum=t=>/^-?[\d,.]+$/.test(t)&&/\d/.test(t);
+function ocrFix(t){let cap=100;t=String(t||'').replace(/[。、」「『』・·•]/g,' ').trim().replace(/\s+/g,'').replace(/^[|¦_—–~`'"“”‘’,.]+|[|¦_—–~`'"“”‘’,.]+$/g,'').trim();if(!t||!/[\p{L}\p{N}]/u.test(t))return ['',0];
+  if(/^[\[\(]?(ㅇ{1,2}|o|O|이|ㅁ|0)[\]\)]?$/.test(t)&&t!=='0'){t='0';cap=55} /* 표 안의 동그라미 0을 한글로 잘못 읽은 경우 */
+  else if(/^[\[\(]\d+[\]\)]?$|^\d+[\]\)]$/.test(t)){t=t.replace(/[\[\]\(\)]/g,'');cap=55}
+  if(/^-?[\dOoIl,.]+$/.test(t)&&/\d/.test(t)){const t0=t;t=t.replace(/[Oo]/g,'0').replace(/[Il]/g,'1').replace(/[.,]{2,}/g,',');
+    if(/^-?\d{1,3}([.,]\d{3})+$/.test(t))t=t.replace(/\./g,',');if(t!==t0)cap=Math.min(cap,70)}
+  return [t,cap]}
+/* 기울어진 스캔: -3°~3°를 0.05°씩 돌려 보며 가로 줄이 가장 또렷해지는 각도를 찾음 */
+function ocrSkew(cx,W,H){const st=Math.max(1,Math.round(W/1200)),d=cx.getImageData(0,0,W,H).data,px=[];
+  for(let y=0;y<H;y+=st)for(let x=0;x<W;x+=st){const i=(y*W+x)*4;if(d[i]*.3+d[i+1]*.59+d[i+2]*.11<140)px.push(x,y)}
+  if(px.length<200)return 0;let best=0,bs=-1;for(let a=-3;a<=3.0001;a+=.05){const t=Math.tan(a*Math.PI/180),h=new Map();
+    for(let k=0;k<px.length;k+=2){const r=Math.round((px[k+1]-px[k]*t)/st);h.set(r,(h.get(r)||0)+1)}let sc=0;h.forEach(v=>{sc+=v*v});if(sc>bs){bs=sc;best=a}}
+  return best*Math.PI/180}
+/* 표의 긴 가로·세로 줄은 글자 인식을 흐리게 하므로 지움(행 기준 60% 이상, 열 기준 50% 이상 검은 줄) */
+function ocrClean(cx,W,H){const im=cx.getImageData(0,0,W,H),d=im.data,dk=new Uint8Array(W*H);
+  for(let i=0,p=0;p<W*H;p++,i+=4)dk[p]=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)<140?1:0;
+  const wipe=p=>{const i=p*4;d[i]=d[i+1]=d[i+2]=255};
+  for(let y=0;y<H;y++){let n=0,run=0,best=0;for(let x=0;x<W;x++){if(dk[y*W+x]){n++;run++;if(run>best)best=run}else run=0}if(best>W*.25||n>W*.6)for(let x=0;x<W;x++)if(dk[y*W+x])wipe(y*W+x)}
+  for(let x=0;x<W;x++){let run=0,best=0;for(let y=0;y<H;y++){if(dk[y*W+x]){run++;if(run>best)best=run}else run=0}if(best>H*.2)for(let y=0;y<H;y++)if(dk[y*W+x])wipe(y*W+x)}
+  cx.putImageData(im,0,0)}
+async function ocrPage(pg,wk){const v1=pg.getViewport({scale:1}),sc=Math.max(1,Math.min(15,4200/v1.width,4800/v1.height)),vp=pg.getViewport({scale:sc}),cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+  const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);await pg.render({canvasContext:cx,viewport:vp}).promise;
+  const sk=ocrSkew(cx,cv.width,cv.height);if(Math.abs(sk)>.0005){const c0=document.createElement('canvas');c0.width=cv.width;c0.height=cv.height;c0.getContext('2d').drawImage(cv,0,0);
+    cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.save();cx.translate(cv.width/2,cv.height/2);cx.rotate(-sk);cx.drawImage(c0,-cv.width/2,-cv.height/2);cx.restore()}
+  ocrClean(cx,cv.width,cv.height);
+  const {data}=await wk.recognize(cv,{rotateAuto:true});const H=cv.height/sc,items=[];
+  const an=(data.lines||[]).filter(L=>L.baseline&&L.baseline.x1-L.baseline.x0>cv.width*.12).map(L=>Math.atan2(L.baseline.y1-L.baseline.y0,L.baseline.x1-L.baseline.x0)).sort((a,b)=>a-b),
+    th=an.length?an[an.length>>1]:0,co=Math.cos(th),si=Math.sin(th); /* 기울어진 스캔: 줄 기울기 중앙값만큼 되돌림 */
+  (data.lines||[]).forEach(L=>{let cur=null;(L.words||[]).forEach(w=>{const b=w.bbox,[t,cap]=ocrFix(w.text);if(!t)return;w.confidence=Math.min(w.confidence,cap);const cx=(b.x0+b.x1)/2,rx=cx*co+b.y1*si,ry=-cx*si+b.y1*co,hw=(b.x1-b.x0)/2,
+      x0=(rx-hw)/sc,x1=(rx+hw)/sc,h=Math.max(.5,(b.y1-b.y0)/sc),y=H-(ry-(b.y1-b.y0)/2)/sc;
+    const gap=cur?x0-cur.x1:1e9,dig=/\d/.test(t)||/\d/.test(cur?cur.last:''),hh=/^[가-힣]/.test(t)&&/[가-힣]$/.test(cur?cur.last:'');
+    if(cur&&!dig&&gap<=Math.max(2.5,h*.6)){cur.s+=(hh&&gap<=h*.9?'':' ')+t;cur.last=t;cur.x1=x1;cur.cf=Math.min(cur.cf,w.confidence)}
+    else{if(cur)items.push(cur);cur={s:t,last:t,x:x0,x1,y,h,cf:w.confidence}}});if(cur)items.push(cur)});
+  const hs=items.map(i=>i.h).sort((a,b)=>a-b),k=hs.length?10/hs[hs.length>>1]:1; /* 스캔 크기와 상관없이 글자 높이 10 기준으로 맞춤 */
+  items.forEach(i=>{i.x*=k;i.x1*=k;i.y*=k;i.h*=k;i.w=i.x1-i.x;i.cf=Math.round(i.cf)});return items}
 /* PDF 글자 위치 → 표: 같은 높이 글자를 한 줄로, 숫자가 3개 이상인 줄의 글자 폭으로 칸을 나누고, 그 바로 위 붙은 줄들을 헤더 한 줄로 합친다 */
 function pdfGrid(items){const lines=[];items.sort((a,b)=>b.y-a.y||a.x-b.x);
-  for(const it of items){const L=lines.find(l=>Math.abs(l.y-it.y)<=Math.max(2,it.h*.45));if(L)L.items.push(it);else lines.push({y:it.y,h:it.h,items:[it]})}
+  for(const it of items){const L=lines.find(l=>Math.abs(l.y-it.y)<=Math.max(2,it.h*(it.cf!=null?.7:.45)));if(L)L.items.push(it);else lines.push({y:it.y,h:it.h,items:[it]})}
   lines.sort((a,b)=>b.y-a.y);lines.forEach(l=>l.items.sort((a,b)=>a.x-b.x));
-  const isN=t=>/\d|^-$/.test(t)&&parseNum(t)!==null,dl=lines.filter(l=>l.items.filter(i=>isN(i.s)).length>=3);
-  if(!dl.length)return lines.map(l=>[l.items.map(i=>i.s).join(' ')]);
+  const isN=t=>/\d|^-$/.test(t)&&parseNum(t)!==null,ocr=items.some(i=>i.cf!=null),nc=l=>l.items.filter(i=>isN(i.s)&&!(ocr&&/^\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2}\.?$/.test(i.s))).length,mx=Math.max(0,...lines.map(nc)),dl=lines.filter(l=>nc(l)>=(ocr?Math.max(3,mx*.4):3)); /* OCR: 얼룩에서 나온 숫자 몇 개짜리 줄은 표로 안 봄 */
+  if(!dl.length){const o=lines.map(l=>[l.items.map(i=>i.s).join(' ')]);o.conf=lines.map(l=>[l.items.reduce((m,i)=>i.cf==null?m:Math.min(m,i.cf),101)]);return o}
   const fi=lines.indexOf(dl[0]);let hs=fi-1;while(hs-1>=0&&lines[hs-1].y-lines[hs].y<=Math.max(lines[hs].h,lines[hs-1].h)*1.9&&!lines[hs-1].items.some(i=>isN(i.s)))hs--;
   let sp=[];dl.forEach(l=>l.items.forEach(i=>sp.push([i.x,i.x+i.w])));sp.sort((a,b)=>a[0]-b[0]);
-  const cols=[];sp.forEach(([a,b])=>{const c=cols[cols.length-1];if(c&&a<=c[1]+1)c[1]=Math.max(c[1],b);else cols.push([a,b])});
+  let cols=[];sp.forEach(([a,b])=>{const c=cols[cols.length-1];if(c&&a<=c[1]+1)c[1]=Math.max(c[1],b);else cols.push([a,b])});
+  if(items.some(i=>i.cf!=null)&&dl.length>=2){ /* [OCR] 잘못 붙어 읽힌 칸 하나가 두 열을 잇지 않게: 여러 줄이 함께 덮는 x 구간만 열로 */
+    const x0=Math.floor(Math.min(...sp.map(z=>z[0]))),x1=Math.ceil(Math.max(...sp.map(z=>z[1]))),cnt=new Array(x1-x0+2).fill(0),need=Math.max(2,Math.ceil(dl.length*.2));
+    dl.forEach(l=>{const seen=new Uint8Array(cnt.length);l.items.forEach(i=>{for(let x=Math.floor(i.x)-x0;x<=Math.ceil(i.x+i.w)-x0;x++)seen[x]=1});seen.forEach((v,k)=>{if(v)cnt[k]++})});
+    const c2=[];let st=-1;cnt.forEach((v,k)=>{if(v>=need&&st<0)st=k;if((v<need||k===cnt.length-1)&&st>=0){c2.push([st+x0,k+x0]);st=-1}});if(c2.length>=3)cols=c2}
   const colOf=i=>{let best=-1,bo=0;cols.forEach((c,k)=>{const o=Math.min(c[1],i.x+i.w)-Math.max(c[0],i.x);if(o>bo){bo=o;best=k}});
     if(best<0){const m=i.x+i.w/2;let d=1e9;cols.forEach((c,k)=>{const dd=Math.min(Math.abs(c[0]-m),Math.abs(c[1]-m));if(dd<d){d=dd;best=k}})}return best};
-  const rowOf=ls=>{const row=Array(cols.length).fill('');ls.forEach(l=>l.items.forEach(i=>{const k=colOf(i);row[k]=row[k]?row[k]+(ls.length>1?'':' ')+i.s:i.s}));return row};
+  const cfs=[];const rowOf=ls=>{const row=Array(cols.length).fill(''),cf=Array(cols.length).fill(null);ls.forEach(l=>l.items.forEach(i=>{const k=colOf(i);row[k]=row[k]?row[k]+(ls.length>1?'':' ')+i.s:i.s;if(i.cf!=null)cf[k]=cf[k]==null?i.cf:Math.min(cf[k],i.cf)}));cfs.push(cf);return row};
   const out=[];lines.forEach((l,k)=>{if(hs>=0&&k>hs&&k<fi)return;if(k===hs&&hs>=0){out.push(rowOf(lines.slice(hs,fi)));return}
-    if(k<hs){out.push(l.items.map(i=>i.s));return}out.push(rowOf([l]))});
-  return out}
+    if(k<hs){out.push(l.items.map(i=>i.s));cfs.push(l.items.map(i=>i.cf==null?null:i.cf));return}out.push(rowOf([l]))});
+  out.conf=cfs;return out}
 function loadSample(k){
   const sp=k==='rand'?SAMPLES[Math.floor(Math.random()*SAMPLES.length)]:SAMPLES.find(x=>x.key===k);const d=sp.build();
   JOBS=[];MULTI=false;REMOVED=null;S=fresh();S.sheets={[d.Sheet]:d.aoa};S.vendor='';S.file=sp.file;S.sampleContacts=true;startAnalysis();
@@ -2904,7 +2962,7 @@ let SENTHEAD='';function viewSentLog(){const co=LVIEW.co,L=SENT.filter(x=>!co||n
 const LAWREF={SUM_MISMATCH:'근로기준법 제48조제2항·시행령 제27조의2 제3호(임금 총액)·제6호(공제 항목별 금액과 총액): 명세서 합계가 틀리면 기재사항이 틀림',ROUNDING:'시행령 제27조의2 제3·6호. 원 단위 절사 방침은 사무소마다 다름(확인 필요)',
   CALC_MISMATCH:'시행령 제27조의2 제5호: 출근일수·시간에 따라 달라지는 항목은 계산방법을 적어야 함',MISSING_VALUE:'시행령 제27조의2 제1~4호 기재사항',DUPLICATE_EMP:'시행령 제27조의2 제1호: 성명·생년월일·사원번호 등 근로자를 특정할 정보',DUP_ID:'시행령 제27조의2 제1호(근로자 특정)',SHEET_NAME:'시행령 제27조의2 제1호(근로자 특정)',
   PAYDAY_EARLY:'시행령 제27조의2 제2호(임금지급일)',AFTER_TOTAL:'시행령 제27조의2 제3호(임금 총액) — 원본 합계와 대조',TOTAL_ROW:'법령 문제가 아니라 원본 합계 행 대조(내부 검증)',SOURCE_DIFF:'법령 문제가 아니라 같은 달 파일끼리 대조(내부 검증)',
-  UNIT_SCALE:'내부 검증(원본 단위 표시)',UNIT_SUSPECT:'내부 검증(다른 직원 금액과 비교)',UNMAPPED_COLUMN:'시행령 제27조의2 제4호: 구성항목별 금액이 명세서에 모두 들어가야 함',LOW_CONFIDENCE:'시행령 제27조의2 제4호(항목 이름이 맞아야 함)',
+  OCR_CHECK:'내부 검증(스캔본 글자 인식은 원본 대조 필수)',OCR_FILE:'내부 검증(스캔본 글자 인식)',UNIT_SCALE:'내부 검증(원본 단위 표시)',UNIT_SUSPECT:'내부 검증(다른 직원 금액과 비교)',UNMAPPED_COLUMN:'시행령 제27조의2 제4호: 구성항목별 금액이 명세서에 모두 들어가야 함',LOW_CONFIDENCE:'시행령 제27조의2 제4호(항목 이름이 맞아야 함)',
   NEGATIVE:'시행령 제27조의2 제6호(공제내역). 정산·환급이면 정상일 수 있음',get RATE_ANOMALY(){const f=x=>(x*100).toFixed(x<0.01?1:x<0.1?3:2).replace(/0+$/,'').replace(/\.$/,'')+'%';return `보험료율은 해마다 바뀜. ${RATES.year}년 근로자 부담 참고 요율: 국민연금 ${f(RATES.nps)}·건강 ${f(RATES.nhi)}·장기요양(건강보험료 대비) ${f(RATES.ltc)}·고용 ${f(RATES.ei)}${RATES.exact===false?' (이 해 요율이 표에 없어 가장 가까운 해 값)':''}. 국민연금·건강은 법령 확인, 장기요양·고용은 확인 필요. 식대 비과세 한도 월 20만원도 소득세법 조문·요건 확인 필요`},
   BIZ_TAX:'사업소득 원천징수(3%+지방 0.3%)로 보이는 항목 — 근로소득인지 사업소득인지는 세무사 판단(확인 필요)',PREV_CHANGE:'법령 문제가 아니라 지난달과 비교(내부 검증)',TABLE_PICK:'내부 검증(어느 달·어느 표인지)',DAILY_WORKER:'일용근로소득 원천징수는 일반 근로소득과 계산이 다름 — 세율·공제액은 세무사 확인 필요',
   LOCAL_TAX:'지방세법 제103조의13 ①: 소득세의 100분의 10을 개인지방소득세로 특별징수(코드 주석 기준, 원문 재확인 권장)'};
