@@ -5,6 +5,10 @@
    - 알림톡은 카카오 채널(pfId)과 승인된 템플릿이 있어야 해서, SOLAPI_PFID·SOLAPI_TEMPLATE_ID가 없으면 거절한다. */
 import crypto from 'node:crypto';
 import * as blobLib from '@vercel/blob';
+import { fetch as uFetch, ProxyAgent } from 'undici';
+/* 솔라피 문자는 고정 IP에서만 보낼 수 있다. Vercel 무료 요금제는 IP가 바뀌므로, SMS_PROXY_URL(고정 IP 프록시, 예: Fixie)이 있으면 솔라피 요청만 그 프록시로 내보낸다 */
+let agent = null;
+const viaProxy = env => env.SMS_PROXY_URL ? (u, o) => uFetch(u, { ...o, dispatcher: agent || (agent = new ProxyAgent(env.SMS_PROXY_URL)) }) : null;
 
 const json = (status, body) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
@@ -45,18 +49,19 @@ export function solapiAuth(key, secret, date = new Date().toISOString(), salt = 
   return `HMAC-SHA256 apiKey=${key}, date=${date}, salt=${salt}, signature=${sig}`;
 }
 
-export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a), bump = makeCounter(blobLib)) {
+export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a), bump = makeCounter(blobLib), smsFetch = null) {
+  const sFetch = (...a) => (smsFetch || viaProxy(env) || fetchImpl)(...a);
   return {
     async GET(req) {
       const c = cfg(env);
       if (!req || new URL(req.url).searchParams.get('check') !== '1') return json(200, c);
       /* 점검: 키가 실제로 통하는지, 발신번호가 등록됐는지, 잔액이 있는지(값은 보여 주지 않고 상태만) */
-      const out = { ...c };
+      const out = { ...c, smsProxy: !!env.SMS_PROXY_URL };
       if (c.sms) {
         const H = () => ({ authorization: solapiAuth(env.SOLAPI_API_KEY, env.SOLAPI_API_SECRET) });
-        try { const r = await fetchImpl('https://api.solapi.com/cash/v1/balance', { headers: H() }); const d = await r.json().catch(() => ({}));
+        try { const r = await sFetch('https://api.solapi.com/cash/v1/balance', { headers: H() }); const d = await r.json().catch(() => ({}));
           out.smsKey = r.ok ? 'ok' : ('fail ' + r.status + ' ' + (d.errorCode || '') + ' ' + String(d.errorMessage || '').slice(0, 160)); if (r.ok) out.smsBalance = (Number(d.balance) || 0) + (Number(d.point) || 0); } catch (e) { out.smsKey = 'fail ' + e.message; }
-        try { const r = await fetchImpl('https://api.solapi.com/senderid/v1/numbers', { headers: H() }); const t = await r.text();
+        try { const r = await sFetch('https://api.solapi.com/senderid/v1/numbers', { headers: H() }); const t = await r.text();
           out.smsSender = !r.ok ? 'fail ' + r.status + ' ' + t.slice(0, 200).replace(/\d{6,}/g, '…') : r.ok ? (t.replace(/\D/g, ' ').split(/\s+/).includes(norm(env.SOLAPI_SENDER)) || t.includes(norm(env.SOLAPI_SENDER)) ? 'registered' : 'not found') : 'fail ' + r.status; } catch (e) { out.smsSender = 'fail ' + e.message; }
       }
       if (c.email) {
@@ -95,12 +100,13 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
       }
       const message = { to, from: norm(env.SOLAPI_SENDER), text: cutBytes(text, 1990), ...(subject && ch === 'sms' ? { subject: cutBytes(subject, 40) } : {}) };
       if (ch === 'alimtalk') message.kakaoOptions = { pfId: env.SOLAPI_PFID, templateId: env.SOLAPI_TEMPLATE_ID, variables: b.vars && typeof b.vars === 'object' ? b.vars : {} };
-      const r = await fetchImpl('https://api.solapi.com/messages/v4/send', {
+      const r = await sFetch('https://api.solapi.com/messages/v4/send', {
         method: 'POST', headers: { authorization: solapiAuth(env.SOLAPI_API_KEY, env.SOLAPI_API_SECRET), 'content-type': 'application/json' },
         body: JSON.stringify({ message })
       });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok || (d.statusCode && !/^(2000|3000|4000)$/.test(String(d.statusCode)))) return json(502, { error: '문자 발송 실패: ' + (d.errorMessage || d.statusMessage || r.status) });
+      if (!r.ok || (d.statusCode && !/^(2000|3000|4000)$/.test(String(d.statusCode)))) { const m = String(d.errorMessage || d.statusMessage || r.status);
+        return json(502, { error: /허용 IP|IP/.test(m) && !env.SMS_PROXY_URL ? '문자 발송 실패: 솔라피는 고정 IP에서만 문자를 보낼 수 있어요. 운영진이 고정 IP 프록시(SMS_PROXY_URL)를 설정해야 해요' : '문자 발송 실패: ' + m }); }
       return json(200, { ok: true, id: d.messageId || d.groupId || '' });
     }
   };
