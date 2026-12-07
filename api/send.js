@@ -8,7 +8,8 @@ import * as blobLib from '@vercel/blob';
 import { fetch as uFetch, ProxyAgent } from 'undici';
 /* 솔라피 문자는 고정 IP에서만 보낼 수 있다. Vercel 무료 요금제는 IP가 바뀌므로, SMS_PROXY_URL(고정 IP 프록시, 예: Fixie)이 있으면 솔라피 요청만 그 프록시로 내보낸다 */
 let agent = null;
-const viaProxy = env => env.SMS_PROXY_URL ? (u, o) => uFetch(u, { ...o, dispatcher: agent || (agent = new ProxyAgent(env.SMS_PROXY_URL)) }) : null;
+const proxyUrl = env => env.SMS_PROXY_URL || env.FIXIE_URL || "";
+const viaProxy = env => proxyUrl(env) ? (u, o) => uFetch(u, { ...o, dispatcher: agent || (agent = new ProxyAgent(proxyUrl(env))) }) : null;
 
 const json = (status, body) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
@@ -56,7 +57,7 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
       const c = cfg(env);
       if (!req || new URL(req.url).searchParams.get('check') !== '1') return json(200, c);
       /* 점검: 키가 실제로 통하는지, 발신번호가 등록됐는지, 잔액이 있는지(값은 보여 주지 않고 상태만) */
-      const out = { ...c, smsProxy: !!env.SMS_PROXY_URL };
+      const out = { ...c, smsProxy: !!proxyUrl(env) };
       if (c.sms) {
         const H = () => ({ authorization: solapiAuth(env.SOLAPI_API_KEY, env.SOLAPI_API_SECRET) });
         try { const r = await sFetch('https://api.solapi.com/cash/v1/balance', { headers: H() }); const d = await r.json().catch(() => ({}));
@@ -106,7 +107,7 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || (d.statusCode && !/^(2000|3000|4000)$/.test(String(d.statusCode)))) { const m = String(d.errorMessage || d.statusMessage || r.status);
-        return json(502, { error: /허용 IP|IP/.test(m) && !env.SMS_PROXY_URL ? '문자 발송 실패: 솔라피는 고정 IP에서만 문자를 보낼 수 있어요. 운영진이 고정 IP 프록시(SMS_PROXY_URL)를 설정해야 해요' : '문자 발송 실패: ' + m }); }
+        return json(502, { error: /허용 IP|IP/.test(m) && !proxyUrl(env) ? '문자 발송 실패: 솔라피는 고정 IP에서만 문자를 보낼 수 있어요. 운영진이 고정 IP 프록시(SMS_PROXY_URL)를 설정해야 해요' : '문자 발송 실패: ' + m }); }
       return json(200, { ok: true, id: d.messageId || d.groupId || '' });
     }
   };
