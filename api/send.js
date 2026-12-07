@@ -79,6 +79,11 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
       if (!to) return json(400, { error: '받는 사람이 없어요' });
       if (ch === 'email' ? !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to) : !/^01\d{8,9}$/.test(to)) return json(400, { error: ch === 'email' ? '메일 주소 형식 오류' : '휴대폰 번호 형식 오류' });
       if (!text || text.length > 4000 || html.length > 200000) return json(400, { error: '내용이 비었거나 너무 길어요' });
+      /* 첨부: 문자는 명세서 그림(JPG, 솔라피 MMS 한도 200KB), 메일은 명세서 PDF(2MB까지) */
+      const b64 = v => String(v || '').replace(/^data:[^,]*,/, '').replace(/\s/g, '');
+      const image = ch === 'sms' ? b64(b && b.image) : '', pdf = ch === 'email' ? b64(b && b.pdf) : '';
+      if (image && (Buffer.from(image, 'base64').length > 200 * 1024 || Buffer.from(image.slice(0, 8), 'base64')[0] !== 0xFF)) return json(400, { error: '명세서 그림이 200KB를 넘거나 JPG가 아니에요' });
+      if (pdf && (Buffer.from(pdf, 'base64').length > 2 * 1024 * 1024 || !Buffer.from(pdf.slice(0, 8), 'base64').toString('latin1').startsWith('%PDF'))) return json(400, { error: '명세서 PDF가 2MB를 넘거나 PDF가 아니에요' });
       const al = allow(env), coded = !!env.SEND_CODE && same(String((b && b.code) || '').trim(), env.SEND_CODE);
       if (!al.has(to) && !coded) return json(403, { error: env.SEND_CODE ? ((b && b.code) ? '대회 코드가 맞지 않아요' : '대회 코드를 넣어야 보낼 수 있어요') : '허용 목록에 없는 받는 사람이라 보내지 않았어요(시험 기간 안전장치)' });
       const now = Date.now(); if (now - win.t > 60000) win = { t: now, n: 0 };
@@ -92,7 +97,8 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
         if (!c.email) return json(501, { error: '메일 키(RESEND_API_KEY)가 없어요' });
         const r = await fetchImpl('https://api.resend.com/emails', {
           method: 'POST', headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ from: env.RESEND_FROM || '명세똑똑 <onboarding@resend.dev>', to: [to], subject: subject || '급여명세서', text, ...(html ? { html } : {}) })
+          body: JSON.stringify({ from: env.RESEND_FROM || '명세똑똑 <onboarding@resend.dev>', to: [to], subject: subject || '급여명세서', text, ...(html ? { html } : {}),
+            ...(pdf ? { attachments: [{ filename: String((b && b.filename) || '급여명세서.pdf').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80), content: pdf }] } : {}) })
         });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) { const m = String(d.message || d.name || r.status);
@@ -100,6 +106,18 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
         return json(200, { ok: true, id: d.id || '' });
       }
       const message = { to, from: norm(env.SOLAPI_SENDER), text: cutBytes(text, 1990), ...(subject && ch === 'sms' ? { subject: cutBytes(subject, 40) } : {}) };
+      let mmsNote = '';
+      if (image) {
+        try {
+          const u = await sFetch('https://api.solapi.com/storage/v1/files', {
+            method: 'POST', headers: { authorization: solapiAuth(env.SOLAPI_API_KEY, env.SOLAPI_API_SECRET), 'content-type': 'application/json' },
+            body: JSON.stringify({ file: image, type: 'MMS', name: 'payslip.jpg' })
+          });
+          const ud = await u.json().catch(() => ({}));
+          if (u.ok && ud.fileId) Object.assign(message, { type: 'MMS', imageId: ud.fileId, subject: cutBytes(subject || '급여명세서', 40) });
+          else mmsNote = '그림을 올리지 못해 글자로만 보냈어요(' + String(ud.errorMessage || u.status).slice(0, 80) + ')';
+        } catch (e) { mmsNote = '그림을 올리지 못해 글자로만 보냈어요'; }
+      }
       if (ch === 'alimtalk') message.kakaoOptions = { pfId: env.SOLAPI_PFID, templateId: env.SOLAPI_TEMPLATE_ID, variables: b.vars && typeof b.vars === 'object' ? b.vars : {} };
       const r = await sFetch('https://api.solapi.com/messages/v4/send', {
         method: 'POST', headers: { authorization: solapiAuth(env.SOLAPI_API_KEY, env.SOLAPI_API_SECRET), 'content-type': 'application/json' },
@@ -108,7 +126,7 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
       const d = await r.json().catch(() => ({}));
       if (!r.ok || (d.statusCode && !/^(2000|3000|4000)$/.test(String(d.statusCode)))) { const m = String(d.errorMessage || d.statusMessage || r.status);
         return json(502, { error: /허용 IP|IP/.test(m) && !proxyUrl(env) ? '문자 발송 실패: 솔라피는 고정 IP에서만 문자를 보낼 수 있어요. 운영진이 고정 IP 프록시(SMS_PROXY_URL)를 설정해야 해요' : '문자 발송 실패: ' + m }); }
-      return json(200, { ok: true, id: d.messageId || d.groupId || '' });
+      return json(200, { ok: true, id: d.messageId || d.groupId || '', mms: message.type === 'MMS', ...(mmsNote ? { note: mmsNote } : {}) });
     }
   };
 }
