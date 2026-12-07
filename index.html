@@ -3246,4 +3246,46 @@ addEventListener('online',()=>{if(cfg())sync('online')});
 render();
 }
 </script>
+<script>
+/* ===== 실제 발송 층 (2026-12-07 유경): /api/send 로 메일(Resend)·문자(솔라피) =====
+   - 기본은 꺼짐(지금까지처럼 시연 발송). 발송 화면의 "실제로 보내기"를 켠 동안만 진짜로 보냄.
+   - 서버는 허용 목록(SEND_ALLOWLIST)에 있는 메일·번호로만 보냄. 목록 밖은 실패로 남고 이유가 보임. */
+(function(){
+  const LIVE=window.MSLIVE={on:false,cfg:null};
+  if(/^https?:$/.test(location.protocol))fetch('/api/send',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(c=>{if(c&&typeof c.email==='boolean'){LIVE.cfg=c;try{render()}catch(_){}}}).catch(()=>{});
+  const CSS='body{font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:#f4f6f9;padding:16px}.paper{background:#fff;color:#14202e;border:1px solid #c9d1db;border-radius:4px;padding:24px;max-width:640px;margin:0 auto;font-size:13px}.paper h2{text-align:center;font-size:19px;margin:0 0 14px}.paper .meta span{display:inline-block;margin:0 16px 2px 0}.paper .meta{border-top:2px solid #14202e;border-bottom:1px solid #c9d1db;padding:8px 0;margin-bottom:10px;font-size:12.5px}.paper .cols h4{margin:10px 0 4px;font-size:12px;background:#eef2f7;padding:3px 8px}.paper .row{display:flex;justify-content:space-between;padding:3px 8px;border-bottom:1px dotted #d5dbe3}.paper .tot{font-weight:700;background:#f6f8fb}.paper .net{display:flex;justify-content:space-between;margin-top:12px;border:2px solid #14202e;padding:9px 12px;font-weight:700;font-size:15px}.paper .note,.paper .calc{font-size:11.5px;color:#586577}.paper .calc{display:block}.paper .need{color:#b42318;font-weight:700}';
+  async function realSend(e){const ch=chOf(e.r),c=S.contacts[e.r]||{},co=S.company||'회사',ym=(S.payMonth||'').replace(/^(\d{4})-(\d{2})$/,(m,y,mo)=>y+'년 '+(+mo)+'월');
+    const kind=ch==='이메일'?'email':ch==='문자'?'sms':'alimtalk',to=ch==='이메일'?c.email:c.phone,subject=`[${co}] ${ym} 급여명세서`;
+    const body={ch:kind,to,subject,text:slipText(e)};
+    if(kind==='email')body.html=`<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body><p>${esc(e.name)}님, ${esc(ym)} 급여명세서를 보내드립니다.</p>${slipHTML(e)}</body></html>`;
+    if(kind==='alimtalk')body.vars={'#{이름}':e.name,'#{회사}':co,'#{귀속월}':ym,'#{실수령}':won(e.net)};
+    try{const r=await fetch('/api/send',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),d=await r.json().catch(()=>({}));
+      return r.ok&&d.ok?'':(d.error||('서버 응답 '+r.status))}catch(err){return '서버에 닿지 못했어요(인터넷 연결 확인)'}}
+  /* 시연 발송의 성공 판정(chOk)을 실제 발송 결과로 바꿔 끼움: doSend·resendOne 둘 다 chOk 다음에 성공 처리하므로 그 사이에 넣는다 */
+  const _doSend=doSend;
+  doSend=async function(){if(!LIVE.on)return _doSend();if(S.sending)return;S.sending=true;
+    const sel=S.emps.filter(e=>S.checked[e.r]&&(S.send[e.r]||{}).s!=='완료');
+    for(const e of sel){S.send[e.r]={s:'발송 중'};render();
+      const ch=chLabel(chOf(e.r)),t=new Date().toLocaleTimeString('ko-KR',{hour12:false});
+      if(needPick()){S.send[e.r]={s:'보류',m:'표 선택 미확정 → 2단계에서 표를 확정하세요'};S.logs.push(`${t}  ${e.name}  보류 — 표 선택 미확정`);render();continue}
+      const lm=legalMiss(e);if(lm.length){S.send[e.r]={s:'보류',m:'법정 기재사항 미충족: '+lm.map(x=>LT(x.k)).join(', ')};S.logs.push(`${t}  ${e.name}  보류 — 법정 기재사항 미충족`);render();continue}
+      const why=chOk(e)||await realSend(e),ok=!why;
+      S.send[e.r]=ok?{s:'완료',m:'실제로 보냄'}:{s:'실패',m:why};if(ok)sentAdd(e,chOf(e.r),'보냄');
+      S.logs.push(`${t}  ${e.name}  ${ch}  ${ok?'실제 발송 성공':'실패 — '+why}`);render()}
+    S.sending=false;render()};
+  const _resendOne=resendOne;
+  resendOne=async function(e,what){if(!LIVE.on||!e)return _resendOne(e,what);S.send[e.r]={s:'발송 중'};render();
+    const ch=chLabel(chOf(e.r)),t=new Date().toLocaleTimeString('ko-KR',{hour12:false}),lm=legalMiss(e);
+    if(needPick()||lm.length){S.send[e.r]={s:'보류',m:needPick()?'표 선택 미확정':'법정 기재사항 미충족: '+lm.map(x=>LT(x.k)).join(', ')};render();return}
+    const why=chOk(e)||await realSend(e),ok=!why;if(ok)sentAdd(e,chOf(e.r),'보냄');
+    S.send[e.r]=ok?{s:'완료',m:`${what} 변경 후 실제로 다시 보냄`}:{s:'실패',m:why};S.logs.push(`${t}  ${e.name}  ${ch}  ${ok?'실제로 다시 보냄':'실패 — '+why}`);render()};
+  /* 발송 화면에 스위치 */
+  const _ezSendView=ezSendView;
+  ezSendView=function(){let h=_ezSendView();const c=LIVE.cfg;if(!c||!(c.email||c.sms))return h;
+    const what=[c.email?'메일':'',c.sms?'문자':'',c.alimtalk?'카카오톡':''].filter(Boolean).join('·');
+    const sw=`<div class="card ezc livesw" style="margin:0 0 12px;padding:12px 14px;border:1px solid ${LIVE.on?'#b42318':'#c9d1db'};border-radius:12px;background:${LIVE.on?'#fff4f2':'transparent'}"><label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-live ${LIVE.on?'checked':''} style="margin-top:3px;width:18px;height:18px"><span><b>실제로 보내기</b> <span class="muted">(${what})</span><br><span class="muted" style="font-size:12.5px">${LIVE.on?'켜져 있어요. 보내기를 누르면 진짜 메일·문자가 나가요. ':'꺼져 있으면 지금처럼 시연으로만 보내요. '}시험 기간에는 허용 목록에 등록된 ${c.allowlist}개 메일·번호로만 나가고, 나머지는 실패로 남아요.${c.alimtalk?'':' 카카오톡은 채널·템플릿 승인 전이라 아직 못 보내요.'}</span></span></label></div>`;
+    return h.replace(/(<div class="bulk">)/,sw+'$1')};
+  document.addEventListener('change',ev=>{const t=ev.target;if(t&&t.matches&&t.matches('[data-live]')){LIVE.on=t.checked;render()}},true);
+})();
+</script>
 </body></html>
