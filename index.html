@@ -3251,20 +3251,21 @@ render();
    - 기본은 꺼짐(지금까지처럼 시연 발송). 발송 화면의 "실제로 보내기"를 켠 동안만 진짜로 보냄.
    - 서버는 허용 목록(SEND_ALLOWLIST)에 있는 메일·번호로만 보냄. 목록 밖은 실패로 남고 이유가 보임. */
 (function(){
-  const LIVE=window.MSLIVE={on:false,cfg:null};
+  const LIVE=window.MSLIVE={on:false,cfg:null,code:(()=>{try{return sessionStorage.getItem('msdd-live-code')||''}catch(_){return ''}})()};
   if(/^https?:$/.test(location.protocol))fetch('/api/send',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(c=>{if(c&&typeof c.email==='boolean'){LIVE.cfg=c;try{render()}catch(_){}}}).catch(()=>{});
   const CSS='body{font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:#f4f6f9;padding:16px}.paper{background:#fff;color:#14202e;border:1px solid #c9d1db;border-radius:4px;padding:24px;max-width:640px;margin:0 auto;font-size:13px}.paper h2{text-align:center;font-size:19px;margin:0 0 14px}.paper .meta span{display:inline-block;margin:0 16px 2px 0}.paper .meta{border-top:2px solid #14202e;border-bottom:1px solid #c9d1db;padding:8px 0;margin-bottom:10px;font-size:12.5px}.paper .cols h4{margin:10px 0 4px;font-size:12px;background:#eef2f7;padding:3px 8px}.paper .row{display:flex;justify-content:space-between;padding:3px 8px;border-bottom:1px dotted #d5dbe3}.paper .tot{font-weight:700;background:#f6f8fb}.paper .net{display:flex;justify-content:space-between;margin-top:12px;border:2px solid #14202e;padding:9px 12px;font-weight:700;font-size:15px}.paper .note,.paper .calc{font-size:11.5px;color:#586577}.paper .calc{display:block}.paper .need{color:#b42318;font-weight:700}';
   async function realSend(e){const ch=chOf(e.r),c=S.contacts[e.r]||{},co=S.company||'회사',ym=(S.payMonth||'').replace(/^(\d{4})-(\d{2})$/,(m,y,mo)=>y+'년 '+(+mo)+'월');
     const kind=ch==='이메일'?'email':ch==='문자'?'sms':'alimtalk',to=ch==='이메일'?c.email:c.phone,subject=`[${co}] ${ym} 급여명세서`;
-    const body={ch:kind,to,subject,text:slipText(e)};
+    const body={ch:kind,to,subject,text:kind==='email'?slipText(e):`[${co}] ${e.name}님 ${ym} 급여명세서\n\n`+slipText(e).split('\n').slice(1).join('\n')+`\n\n※ ${co}의 요청으로 명세똑똑이 보낸 문자입니다`,code:LIVE.code};
     if(kind==='email')body.html=`<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body><p>${esc(e.name)}님, ${esc(ym)} 급여명세서를 보내드립니다.</p>${slipHTML(e)}</body></html>`;
     if(kind==='alimtalk')body.vars={'#{이름}':e.name,'#{회사}':co,'#{귀속월}':ym,'#{실수령}':won(e.net)};
     try{const r=await fetch('/api/send',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),d=await r.json().catch(()=>({}));
       return r.ok&&d.ok?'':(d.error||('서버 응답 '+r.status))}catch(err){return '서버에 닿지 못했어요(인터넷 연결 확인)'}}
   /* 시연 발송의 성공 판정(chOk)을 실제 발송 결과로 바꿔 끼움: doSend·resendOne 둘 다 chOk 다음에 성공 처리하므로 그 사이에 넣는다 */
   const _doSend=doSend;
-  doSend=async function(){if(!LIVE.on)return _doSend();if(S.sending)return;S.sending=true;
+  doSend=async function(){if(!LIVE.on){await _doSend();if(LIVE.cfg)S.emps.forEach(e=>{const x=S.send[e.r];if(x&&x.s==='완료'&&!x.m)x.m='시연 발송이에요. 실제로 보내려면 위의 “실제로 보내기”를 켜 주세요'});render();return}if(S.sending)return;
     const sel=S.emps.filter(e=>S.checked[e.r]&&(S.send[e.r]||{}).s!=='완료');
+    if(sel.length&&!confirm(`${sel.length}명에게 실제로 문자·메일을 보냅니다. 받는 사람 번호와 주소가 맞는지 확인하셨나요?`))return;S.sending=true;
     for(const e of sel){S.send[e.r]={s:'발송 중'};render();
       const ch=chLabel(chOf(e.r)),t=new Date().toLocaleTimeString('ko-KR',{hour12:false});
       if(needPick()){S.send[e.r]={s:'보류',m:'표 선택 미확정 → 2단계에서 표를 확정하세요'};S.logs.push(`${t}  ${e.name}  보류 — 표 선택 미확정`);render();continue}
@@ -3283,9 +3284,12 @@ render();
   const _ezSendView=ezSendView;
   ezSendView=function(){let h=_ezSendView();const c=LIVE.cfg;if(!c||!(c.email||c.sms))return h;
     const what=[c.email?'메일':'',c.sms?'문자':'',c.alimtalk?'카카오톡':''].filter(Boolean).join('·');
-    const sw=`<div class="card ezc livesw" style="margin:0 0 12px;padding:12px 14px;border:1px solid ${LIVE.on?'#b42318':'#c9d1db'};border-radius:12px;background:${LIVE.on?'#fff4f2':'transparent'}"><label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-live ${LIVE.on?'checked':''} style="margin-top:3px;width:18px;height:18px"><span><b>실제로 보내기</b> <span class="muted">(${what})</span><br><span class="muted" style="font-size:12.5px">${LIVE.on?'켜져 있어요. 보내기를 누르면 진짜 메일·문자가 나가요. ':'꺼져 있으면 지금처럼 시연으로만 보내요. '}시험 기간에는 허용 목록에 등록된 ${c.allowlist}개 메일·번호로만 나가고, 나머지는 실패로 남아요.${c.alimtalk?'':' 카카오톡은 채널·템플릿 승인 전이라 아직 못 보내요.'}</span></span></label></div>`;
-    return h.replace(/(<div class="bulk">)/,sw+'$1')};
-  document.addEventListener('change',ev=>{const t=ev.target;if(t&&t.matches&&t.matches('[data-live]')){LIVE.on=t.checked;render()}},true);
+    const sw=`<div class="card ezc livesw" style="margin:0 0 12px;padding:12px 14px;border:1px solid ${LIVE.on?'#b42318':'#c9d1db'};border-radius:12px;background:${LIVE.on?'#fff4f2':'transparent'}"><label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-live ${LIVE.on?'checked':''} style="margin-top:3px;width:18px;height:18px"><span><b>실제로 보내기</b> <span class="muted">(${what})</span><br><span class="muted" style="font-size:12.5px">${LIVE.on?'켜져 있어요. 보내기를 누르면 진짜 메일·문자가 나가요. ':'꺼져 있으면 지금처럼 시연으로만 보내요. '}${c.code?'':'시험 기간에는 허용 목록에 등록된 '+c.allowlist+'개 메일·번호로만 나가고, 나머지는 실패로 남아요.'}${c.alimtalk?'':' 카카오톡은 채널·템플릿 승인 전이라 아직 못 보내요.'}${c.emailDomain?'':' 메일은 도메인 인증 전이라 등록된 메일로만 가요. 직원에게는 문자로 보내 주세요.'}</span></span></label>${c.code?`<div style="margin:10px 0 0 28px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input data-livecode type="password" autocomplete="off" value="${esc(LIVE.code)}" placeholder="대회 코드" aria-label="대회 코드" style="width:160px"><span class="muted" style="font-size:12.5px">${LIVE.code?'코드를 넣었어요. 받는 사람 제한 없이 보내요(하루 '+c.dailyMax+'건까지).':'운영진에게 받은 대회 코드를 넣으면 누구에게나 보낼 수 있어요.'}</span></div>`:''}</div>`;
+    const k=h.search(/<div class="card/);return k>=0?h.slice(0,k)+sw+h.slice(k):sw+h};
+  document.addEventListener('change',ev=>{const t=ev.target;if(!t||!t.matches)return;if(t.matches('[data-live]')){LIVE.on=t.checked;const c=LIVE.cfg||{};
+      /* 메일 도메인 인증 전에는 직원 메일로 못 보내므로, 메일 주소가 없는 직원은 문자로 바꿔 둠 */
+      if(LIVE.on&&c.sms&&!c.emailDomain)S.emps.forEach(e=>{const ct=S.contacts[e.r]||{};if(chOf(e.r)==='이메일'&&!/^\S+@\S+\.\S+$/.test((ct.email||'').trim()))S.chan[e.r]='문자'});render()}
+    if(t.matches('[data-livecode]')){LIVE.code=t.value.trim();try{sessionStorage.setItem('msdd-live-code',LIVE.code)}catch(_){}render()}},true);
 })();
 </script>
 </body></html>

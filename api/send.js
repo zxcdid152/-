@@ -4,6 +4,7 @@
      로그인·권한이 붙기 전까지는 이 목록이 유일한 안전장치다. 목록이 비어 있으면 아무에게도 보내지 않는다.
    - 알림톡은 카카오 채널(pfId)과 승인된 템플릿이 있어야 해서, SOLAPI_PFID·SOLAPI_TEMPLATE_ID가 없으면 거절한다. */
 import crypto from 'node:crypto';
+import * as blobLib from '@vercel/blob';
 
 const json = (status, body) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
@@ -14,8 +15,28 @@ const cfg = env => ({
   email: !!env.RESEND_API_KEY,
   sms: !!(env.SOLAPI_API_KEY && env.SOLAPI_API_SECRET && env.SOLAPI_SENDER),
   alimtalk: !!(env.SOLAPI_API_KEY && env.SOLAPI_API_SECRET && env.SOLAPI_PFID && env.SOLAPI_TEMPLATE_ID),
-  allowlist: allow(env).size
+  allowlist: allow(env).size,
+  code: !!env.SEND_CODE,              // 대회 코드가 있으면, 코드를 넣은 사람은 허용 목록 밖에도 보낼 수 있음
+  emailDomain: !!env.RESEND_FROM,     // 없으면 Resend 시험 주소라 Resend 가입 메일로만 배달됨
+  dailyMax: dailyMax(env)
 });
+const dailyMax = env => Math.max(1, parseInt(env.SEND_DAILY_MAX || '300', 10) || 300);
+/* 문자 길이: 장문 문자(LMS)는 2,000바이트(한글 2바이트)까지 */
+export const bytes = s => { let n = 0; for (const ch of String(s)) n += ch.charCodeAt(0) < 128 ? 1 : 2; return n; };
+export function cutBytes(s, max) { if (bytes(s) <= max) return s; const tail = '\n…(이하 생략)'; let out = '', n = bytes(tail); for (const ch of String(s)) { const b = ch.charCodeAt(0) < 128 ? 1 : 2; if (n + b > max) break; out += ch; n += b; } return out + tail; }
+const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+/* 하루 발송 수: Vercel Blob(비공개)에 날짜별 숫자 하나. 동시에 많이 보내면 몇 건 어긋날 수 있지만 상한 역할은 함 */
+export function makeCounter(blob) {
+  return async function bump(env) {
+    if (!blob || !env.BLOB_READ_WRITE_TOKEN) return { ok: true, n: 0 };
+    const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), path = `send-count/${day}.json`;
+    let n = 0;
+    try { const r = await blob.get(path, { access: 'private' }); if (r && r.statusCode === 200) n = (JSON.parse(await new Response(r.stream).text()).n) || 0; } catch (_) { }
+    if (n >= dailyMax(env)) return { ok: false, n };
+    await blob.put(path, JSON.stringify({ n: n + 1 }), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' });
+    return { ok: true, n: n + 1 };
+  };
+}
 let win = { t: 0, n: 0 };
 const LIMIT = 30; // 한 서버 인스턴스에서 1분에 30건
 
@@ -24,7 +45,7 @@ export function solapiAuth(key, secret, date = new Date().toISOString(), salt = 
   return `HMAC-SHA256 apiKey=${key}, date=${date}, salt=${salt}, signature=${sig}`;
 }
 
-export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a)) {
+export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a), bump = makeCounter(blobLib)) {
   return {
     async GET() { return json(200, cfg(env)); },
     async POST(req) {
@@ -33,13 +54,16 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
       if (!['email', 'sms', 'alimtalk'].includes(ch)) return json(400, { error: '보내는 방법이 잘못됐어요' });
       if (!to) return json(400, { error: '받는 사람이 없어요' });
       if (ch === 'email' ? !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to) : !/^01\d{8,9}$/.test(to)) return json(400, { error: ch === 'email' ? '메일 주소 형식 오류' : '휴대폰 번호 형식 오류' });
-      if (!text || text.length > 2000 || html.length > 200000) return json(400, { error: '내용이 비었거나 너무 길어요' });
-      const al = allow(env);
-      if (!al.size) return json(403, { error: '받는 사람 허용 목록(SEND_ALLOWLIST)이 비어 있어 보내지 않았어요' });
-      if (!al.has(to)) return json(403, { error: '허용 목록에 없는 받는 사람이라 보내지 않았어요(시험 기간 안전장치)' });
+      if (!text || text.length > 4000 || html.length > 200000) return json(400, { error: '내용이 비었거나 너무 길어요' });
+      const al = allow(env), coded = !!env.SEND_CODE && same(String((b && b.code) || '').trim(), env.SEND_CODE);
+      if (!al.has(to) && !coded) return json(403, { error: env.SEND_CODE ? ((b && b.code) ? '대회 코드가 맞지 않아요' : '대회 코드를 넣어야 보낼 수 있어요') : '허용 목록에 없는 받는 사람이라 보내지 않았어요(시험 기간 안전장치)' });
       const now = Date.now(); if (now - win.t > 60000) win = { t: now, n: 0 };
       if (++win.n > LIMIT) return json(429, { error: '1분에 30건까지만 보낼 수 있어요. 잠시 뒤 다시 보내 주세요' });
       const c = cfg(env);
+      if (ch === 'email' && !c.email) return json(501, { error: '메일 키(RESEND_API_KEY)가 없어요' });
+      if (ch !== 'email' && !c.sms) return json(501, { error: '문자 키(SOLAPI_API_KEY·SOLAPI_API_SECRET·SOLAPI_SENDER)가 없어요' });
+      if (ch === 'alimtalk' && !c.alimtalk) return json(501, { error: '알림톡은 카카오 채널과 승인된 템플릿(SOLAPI_PFID·SOLAPI_TEMPLATE_ID)이 있어야 해요. 지금은 문자로 보내 주세요' });
+      if (!al.has(to)) { const k = await bump(env); if (!k.ok) return json(429, { error: `오늘 보낼 수 있는 ${dailyMax(env)}건을 다 썼어요. 내일 다시 보내 주세요` }); }
       if (ch === 'email') {
         if (!c.email) return json(501, { error: '메일 키(RESEND_API_KEY)가 없어요' });
         const r = await fetchImpl('https://api.resend.com/emails', {
@@ -47,12 +71,11 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
           body: JSON.stringify({ from: env.RESEND_FROM || '명세똑똑 <onboarding@resend.dev>', to: [to], subject: subject || '급여명세서', text, ...(html ? { html } : {}) })
         });
         const d = await r.json().catch(() => ({}));
-        if (!r.ok) return json(502, { error: '메일 발송 실패: ' + (d.message || d.name || r.status) });
+        if (!r.ok) { const m = String(d.message || d.name || r.status);
+          return json(502, { error: /testing emails|own email|verify a domain/i.test(m) ? '메일 발송 실패: 메일 도메인 인증 전이라 등록된 메일로만 보낼 수 있어요. 문자로 보내 주세요' : '메일 발송 실패: ' + m }); }
         return json(200, { ok: true, id: d.id || '' });
       }
-      if (ch === 'alimtalk' && !c.alimtalk) return json(501, { error: '알림톡은 카카오 채널과 승인된 템플릿(SOLAPI_PFID·SOLAPI_TEMPLATE_ID)이 있어야 해요. 지금은 문자로 보내 주세요' });
-      if (!c.sms) return json(501, { error: '문자 키(SOLAPI_API_KEY·SOLAPI_API_SECRET·SOLAPI_SENDER)가 없어요' });
-      const message = { to, from: norm(env.SOLAPI_SENDER), text, ...(subject && ch === 'sms' ? { subject } : {}) };
+      const message = { to, from: norm(env.SOLAPI_SENDER), text: cutBytes(text, 1990), ...(subject && ch === 'sms' ? { subject: cutBytes(subject, 40) } : {}) };
       if (ch === 'alimtalk') message.kakaoOptions = { pfId: env.SOLAPI_PFID, templateId: env.SOLAPI_TEMPLATE_ID, variables: b.vars && typeof b.vars === 'object' ? b.vars : {} };
       const r = await fetchImpl('https://api.solapi.com/messages/v4/send', {
         method: 'POST', headers: { authorization: solapiAuth(env.SOLAPI_API_KEY, env.SOLAPI_API_SECRET), 'content-type': 'application/json' },
