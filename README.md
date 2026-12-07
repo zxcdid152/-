@@ -11,3 +11,9 @@
 배포 주소: https://myungse-ddokddok.vercel.app
 
 2026-12-01 최종본: 재준 수정본(https://github.com/Byun-JaeJoon/myungse-ddokddok-jaejun)을 이 저장소에 덮어씀. 바뀐 내용은 팀 공유 md 참고.
+
+## 2026-12-07 서버 보관함 (기기 연결)
+- ☰ 메뉴 → "기기 연결"에서 사무소 코드를 만들면 PC·폰이 월별 관리·사업장 설정·항목 학습을 이어 씁니다.
+- 브라우저가 사무소 코드로 암호화(AES-GCM)한 덩어리만 `/api/vault`(Vercel Blob 비공개 `myungse-vault`)에 올라갑니다. 서버는 이름·금액을 볼 수 없습니다.
+- 기기에만 남는 것: 직원 연락처 명부, 보낸 이력·명세서 사본, 올린 대장 원본, 세무사 확인 요청, 사무소 코드.
+- 서버 함수 때문에 `package.json`(@vercel/blob)과 `api/vault.js`가 생겼습니다. 화면은 지금처럼 `index.html` 한 파일입니다.
