@@ -42,6 +42,20 @@ export function makeCounter(blob) {
     return { ok: true, n: n + 1 };
   };
 }
+/* 대회 코드 틀린 횟수: 짧은 코드(예: 4자리)도 맞혀 보기 어렵게, 하루 기준 기기(IP)마다 서로 다른 코드 5개, 전체 100개를 틀리면 그날은 코드 발송을 잠근다.
+   한 번 보내기에 직원 여러 명 요청이 나가므로, 같은 틀린 코드는 한 번만 센다 */
+export const FAIL_IP = 5, FAIL_ALL = 100;
+export function makeFails(blob) {
+  const day = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const path = k => `code-fail/${day()}/${k}.json`;
+  const read = async (env, k) => { if (!blob || !env.BLOB_READ_WRITE_TOKEN) return [];
+    try { const r = await blob.get(path(k), { access: 'private' }); if (r && r.statusCode === 200) return (JSON.parse(await new Response(r.stream).text()).h) || []; } catch (_) { } return []; };
+  const add = async (env, k, h) => { if (!blob || !env.BLOB_READ_WRITE_TOKEN) return; const L = await read(env, k); if (L.includes(h)) return;
+    await blob.put(path(k), JSON.stringify({ h: [...L, h] }), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' }); };
+  return { read, add };
+}
+const memFail = new Map(); // Blob이 없을 때(로컬 시험)도 같은 규칙
+const ipKey = req => crypto.createHash('sha256').update(String((req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown')).split(',')[0].trim()).digest('hex').slice(0, 16);
 let win = { t: 0, n: 0 };
 const LIMIT = 30; // 한 서버 인스턴스에서 1분에 30건
 
@@ -50,7 +64,7 @@ export function solapiAuth(key, secret, date = new Date().toISOString(), salt = 
   return `HMAC-SHA256 apiKey=${key}, date=${date}, salt=${salt}, signature=${sig}`;
 }
 
-export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a), bump = makeCounter(blobLib), smsFetch = null) {
+export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a), bump = makeCounter(blobLib), smsFetch = null, fails = makeFails(blobLib)) {
   const sFetch = (...a) => (smsFetch || viaProxy(env) || fetchImpl)(...a);
   return {
     async GET(req) {
@@ -84,7 +98,22 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
       const image = ch === 'sms' ? b64(b && b.image) : '', pdf = ch === 'email' ? b64(b && b.pdf) : '';
       if (image && (Buffer.from(image, 'base64').length > 200 * 1024 || Buffer.from(image.slice(0, 8), 'base64')[0] !== 0xFF)) return json(400, { error: '명세서 그림이 200KB를 넘거나 JPG가 아니에요' });
       if (pdf && (Buffer.from(pdf, 'base64').length > 2 * 1024 * 1024 || !Buffer.from(pdf.slice(0, 8), 'base64').toString('latin1').startsWith('%PDF'))) return json(400, { error: '명세서 PDF가 2MB를 넘거나 PDF가 아니에요' });
-      const al = allow(env), coded = !!env.SEND_CODE && same(String((b && b.code) || '').trim(), env.SEND_CODE);
+      const al = allow(env), given = String((b && b.code) || '').trim();
+      let coded = false;
+      if (env.SEND_CODE && given && !al.has(to)) {
+        const ip = 'ip-' + ipKey(req), useMem = !env.BLOB_READ_WRITE_TOKEN, h = crypto.createHash('sha256').update(given).digest('hex').slice(0, 12);
+        const list = async k => useMem ? (memFail.get(k) || []) : fails.read(env, k);
+        const put = async (k, v) => { if (useMem) { const L = memFail.get(k) || []; if (!L.includes(v)) memFail.set(k, [...L, v]); } else await fails.add(env, k, v); };
+        if ((await list('all')).length >= FAIL_ALL) return json(429, { error: '오늘 대회 코드를 틀린 시도가 너무 많아 코드 발송을 잠갔어요. 운영진에게 알려 주세요' });
+        const mine = await list(ip);
+        if (mine.length >= FAIL_IP) return json(429, { error: `대회 코드를 ${FAIL_IP}번 틀려서 오늘은 이 기기에서 코드로 보낼 수 없어요. 운영진에게 알려 주세요` });
+        coded = same(given, env.SEND_CODE);
+        if (!coded) {
+          if (!mine.includes(h)) { await put(ip, h); await put('all', ip + h); }
+          const left = FAIL_IP - (await list(ip)).length;
+          return json(403, { error: `대회 코드가 맞지 않아요${left > 0 ? ` (오늘 이 기기에서 ${left}번 더 해 볼 수 있어요)` : ''}` });
+        }
+      }
       if (!al.has(to) && !coded) return json(403, { error: env.SEND_CODE ? ((b && b.code) ? '대회 코드가 맞지 않아요' : '대회 코드를 넣어야 보낼 수 있어요') : '허용 목록에 없는 받는 사람이라 보내지 않았어요(시험 기간 안전장치)' });
       const now = Date.now(); if (now - win.t > 60000) win = { t: now, n: 0 };
       if (++win.n > LIMIT) return json(429, { error: '1분에 30건까지만 보낼 수 있어요. 잠시 뒤 다시 보내 주세요' });
