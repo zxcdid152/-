@@ -56,7 +56,7 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
         const H = () => ({ authorization: solapiAuth(env.SOLAPI_API_KEY, env.SOLAPI_API_SECRET) });
         try { const r = await fetchImpl('https://api.solapi.com/cash/v1/balance', { headers: H() }); const d = await r.json().catch(() => ({}));
           out.smsKey = r.ok ? 'ok' : ('fail ' + r.status + ' ' + (d.errorCode || '') + ' ' + String(d.errorMessage || '').slice(0, 160)); if (r.ok) out.smsBalance = (Number(d.balance) || 0) + (Number(d.point) || 0); } catch (e) { out.smsKey = 'fail ' + e.message; }
-        try { const r = await fetchImpl('https://api.solapi.com/senderid/v1/numbers?limit=100', { headers: H() }); const t = await r.text();
+        try { const r = await fetchImpl('https://api.solapi.com/senderid/v1/numbers', { headers: H() }); const t = await r.text();
           out.smsSender = !r.ok ? 'fail ' + r.status + ' ' + t.slice(0, 200).replace(/\d{6,}/g, '…') : r.ok ? (t.replace(/\D/g, ' ').split(/\s+/).includes(norm(env.SOLAPI_SENDER)) || t.includes(norm(env.SOLAPI_SENDER)) ? 'registered' : 'not found') : 'fail ' + r.status; } catch (e) { out.smsSender = 'fail ' + e.message; }
       }
       if (c.email) {
