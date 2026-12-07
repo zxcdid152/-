@@ -3213,4 +3213,58 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&!/claude\.
 }
 
 </script>
+
+<style>
+/* ===== 모바일판 v2 (유경 2026-12-07): 떠 있는 버튼 정리 · 보냄 완료 카드 · 연락처 접기 ===== */
+.mdone,.mfh{display:none}
+@media (max-width:600px){.mfold>.mfh{display:flex!important}}
+@media (max-width:600px){
+  #mdev{display:none!important}
+  body:not(.mhome) #main>.eztop{display:none}
+  .mdone{display:block;border:2px solid var(--go,#2a7a4b)!important;background:#eef8f1!important;text-align:center;padding:18px 14px!important}
+  .mdone .mck{width:44px;height:44px;border-radius:50%;background:var(--go,#2a7a4b);color:#fff;display:grid;place-items:center;margin:0 auto 8px;font-size:24px;font-weight:700}
+  .mdone h3{margin:0 0 4px;font-size:19px;color:var(--ink)}
+  .mdone p{margin:0;font-size:13.5px;color:var(--muted)}
+  .mdone .btn{margin-top:12px;min-height:46px;width:100%}
+  .mfold>*:not(.mfh){display:none!important}
+  .mfh{width:100%;align-items:center;gap:8px;background:none;border:0;padding:2px 0;font:inherit;font-size:15px;color:var(--ink);text-align:left;cursor:pointer}
+  .mfh b{font-weight:700}.mfh span{margin-left:auto;font-size:13px;color:var(--accent-text,#42688a);font-weight:600}
+  .mprog{height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin:6px 0 0}.mprog i{display:block;height:100%;background:var(--accent)}
+}
+</style>
+<script>
+/* ===== 모바일판 v2 (유경 2026-12-07) — 재준 모바일 층 위에 덧붙임. 원본·v1 코드는 그대로 =====
+   1) 개발 메모: 폰에서는 떠 있는 버튼 대신 ☰ 메뉴 맨 아래로(내용을 가리지 않게)
+   2) 다 보내면 맨 위에 "n명에게 보냈어요" 카드 + 보내는 동안 위 막대에 진행 n/n
+   3) 연락처가 모두 연결되면 연락처 카드를 한 줄로 접기(누르면 펼침) */
+{
+const M2={cOpen:false};
+const mob=()=>innerWidth<=600;
+const sendRows=()=>{try{return ezRows().filter(r=>r.ok&&S.checked[r.e.r]!==false)}catch(_){return []}};
+function m2(){if(!mob())return;
+  /* 1) 메뉴에 개발 메모 */
+  const qm=document.querySelector('#qnav .qmenu');
+  if(qm&&!qm.querySelector('[data-mdevm]'))qm.insertAdjacentHTML('beforeend','<button role="menuitem" data-mdevm style="border-top:1px solid var(--line);margin-top:4px">개발 메모 <small>멘토님께 여쭐 5가지</small></button>');
+  if(!S||!S.analyzed||EZ.step!=='send'||(typeof LVIEW!=='undefined'&&LVIEW.on))return;
+  const rows=sendRows(),st=r=>(S.send[r.e.r]||{}).s,ez=document.querySelector('#main .ez');if(!ez||!rows.length)return;
+  const done=rows.filter(r=>st(r)==='완료'),rsv=rows.filter(r=>st(r)==='예약'),going=rows.some(r=>st(r)==='발송 중');
+  /* 2) 진행 · 완료 */
+  const bb=document.querySelector('#mbar .mstep');
+  if(going&&bb)bb.insertAdjacentHTML('afterend',`<div class="mprog" style="position:absolute;left:0;right:0;bottom:0;margin:0;border-radius:0" aria-label="보내는 중 ${done.length}/${rows.length}"><i style="width:${Math.round(done.length/rows.length*100)}%"></i></div>`),bb.querySelector('b')&&(bb.querySelector('b').textContent=`보내는 중 ${done.length}/${rows.length}`);
+  if(!going&&done.length+rsv.length===rows.length&&!ez.querySelector('.mdone')){
+    const by={};done.forEach(r=>{const c=(typeof chOf==='function'?chOf(r.e.r):S.chan[r.e.r])||'메일';by[c]=(by[c]||0)+1});
+    const parts=Object.entries(by).map(([k,v])=>`${k==='알림톡'?'카카오톡':k} ${v}명`);if(rsv.length)parts.push(`예약 ${rsv.length}명`);
+    const h=ez.querySelector('.ezhead');h&&h.insertAdjacentHTML('afterend',`<div class="card ezc mdone" role="status"><div class="mck">✓</div><h3>${done.length?`${done.length}명에게 보냈어요`:''}${done.length&&rsv.length?' · ':''}${rsv.length?`${rsv.length}명 예약했어요`:''}</h3><p>${parts.join(' · ')} · 시연이라 실제로 나가지 않아요</p><button class="btn" data-act="navto" data-k="ledger">월별 관리에서 보기</button></div>`)}
+  /* 3) 연락처 카드 접기 */
+  const cc=[...ez.querySelectorAll(':scope>.card.ezc')].find(c=>!c.classList.contains('mmiss')&&!c.classList.contains('mdone')&&/^\s*연락처/.test(c.innerText));
+  if(cc&&!M2.cOpen&&/없음\s*0/.test(cc.innerText)){const n=rows.length;cc.classList.add('mfold');
+    if(!cc.querySelector('.mfh'))cc.insertAdjacentHTML('afterbegin',`<button type="button" class="mfh" data-mfold><b>연락처</b> ${n}명 모두 연결됨<span>바꾸기</span></button>`)}
+}
+document.addEventListener('click',ev=>{
+  if(ev.target.closest('[data-mdevm]')){ev.preventDefault();ev.stopPropagation();try{NAVOPEN=false;render()}catch(_){}document.getElementById('mdev').click();return}
+  if(ev.target.closest('[data-mfold]')){ev.preventDefault();M2.cOpen=true;const c=ev.target.closest('.mfold');c&&c.classList.remove('mfold')}},true);
+const _r2=render;render=function(){_r2.apply(this,arguments);try{m2()}catch(e){console.warn('mobile v2',e)}};
+render();
+}
+</script>
 </body></html>
