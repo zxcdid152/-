@@ -47,7 +47,25 @@ export function solapiAuth(key, secret, date = new Date().toISOString(), salt = 
 
 export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a), bump = makeCounter(blobLib)) {
   return {
-    async GET() { return json(200, cfg(env)); },
+    async GET(req) {
+      const c = cfg(env);
+      if (!req || new URL(req.url).searchParams.get('check') !== '1') return json(200, c);
+      /* 점검: 키가 실제로 통하는지, 발신번호가 등록됐는지, 잔액이 있는지(값은 보여 주지 않고 상태만) */
+      const out = { ...c };
+      if (c.sms) {
+        const H = () => ({ authorization: solapiAuth(env.SOLAPI_API_KEY, env.SOLAPI_API_SECRET) });
+        try { const r = await fetchImpl('https://api.solapi.com/cash/v1/balance', { headers: H() }); const d = await r.json().catch(() => ({}));
+          out.smsKey = r.ok ? 'ok' : ('fail ' + r.status + ' ' + (d.errorCode || '')); if (r.ok) out.smsBalance = (Number(d.balance) || 0) + (Number(d.point) || 0); } catch (e) { out.smsKey = 'fail ' + e.message; }
+        try { const r = await fetchImpl('https://api.solapi.com/senderid/v1/numbers?limit=100', { headers: H() }); const t = await r.text();
+          out.smsSender = r.ok ? (t.replace(/\D/g, ' ').split(/\s+/).includes(norm(env.SOLAPI_SENDER)) || t.includes(norm(env.SOLAPI_SENDER)) ? 'registered' : 'not found') : 'fail ' + r.status; } catch (e) { out.smsSender = 'fail ' + e.message; }
+      }
+      if (c.email) {
+        try { const r = await fetchImpl('https://api.resend.com/domains', { headers: { authorization: `Bearer ${env.RESEND_API_KEY}` } }); const d = await r.json().catch(() => ({}));
+          out.emailKey = r.ok ? 'ok' : (r.status === 401 || r.status === 403) && /restricted|sending/i.test(JSON.stringify(d)) ? 'ok (보내기 전용 키)' : 'fail ' + r.status;
+          if (r.ok) out.emailDomains = (d.data || []).map(x => x.name + ':' + x.status); } catch (e) { out.emailKey = 'fail ' + e.message; }
+      }
+      return json(200, out);
+    },
     async POST(req) {
       let b; try { b = await req.json(); } catch (_) { return json(400, { error: '요청 형식 오류' }); }
       const ch = b && b.ch, to = norm(b && b.to), text = String((b && b.text) || ''), subject = String((b && b.subject) || '').slice(0, 120), html = String((b && b.html) || '');
