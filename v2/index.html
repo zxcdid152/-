@@ -2865,7 +2865,7 @@ function ezCheckView(){const rows=ezRows(),ok=rows.filter(r=>r.ok),bad=rows.filt
      
      ${bad.map(card).join('')}
      <div class="ezbtns">${askN?`<button class="btn pri big" data-act="ezask">세무사·노무사에게 확인 요청 (${askN}명)</button>`:''}<label class="btn big" style="cursor:pointer">고친 파일 다시 올리기<input id="refile" type="file" accept=".xlsx,.xls,.csv,.pdf,image/*,.heic,.heif" hidden></label></div></div>`:''}
-   ${ok.length?`<details class="card ezc" ${bad.length?'':'open'}><summary><b>바로 보낼 수 있는 ${ok.length}명</b> <span class="muted" style="font-size:12.5px">합계 재계산 일치 · 필수 기재사항 충족</span></summary>
+   ${ok.length?`<details class="card ezc" open><summary><b>바로 보낼 수 있는 ${ok.length}명</b> <span class="muted" style="font-size:12.5px">합계 재계산 일치 · 필수 기재사항 충족</span></summary>
      <div class="ezlist">${ok.map(r=>`<div class="ezp"><b>${esc(r.e.name)}</b><span class="muted">${esc(r.e.dept||'')}</span><span class="mono">${won(r.e.net)}원</span><button class="btn sm" data-act="ezslip" data-r="${r.e.r}">명세서</button></div>`).join('')}</div></details>`:''}
    <div class="ezbar"><button class="btn big" data-act="ezhome">이전 단계</button><button class="btn pri big" data-act="ezgo" ${ok.length?'':'disabled'}>${ok.length}명에게 명세서 보내기</button></div>`}
 function ezSendView(){const rows=ezRows().filter(r=>r.ok),sel=rows.filter(r=>S.checked[r.e.r]!==false),cnt={auto:0,check:0,none:0};
@@ -3292,9 +3292,9 @@ render();
   const toB64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).replace(/^data:[^,]*,/,''));r.onerror=no;r.readAsDataURL(blob)});
   async function realSend(e){const ch=chOf(e.r),c=S.contacts[e.r]||{},co=S.company||'회사',ym=(S.payMonth||'').replace(/^(\d{4})-(\d{2})$/,(m,y,mo)=>y+'년 '+(+mo)+'월');
     const kind=ch==='이메일'?'email':ch==='문자'?'sms':'alimtalk',to=ch==='이메일'?c.email:c.phone,subject=`[${co}] ${ym} 급여명세서`;
-    const body={ch:kind,to,subject,text:kind==='email'?slipText(e):`[${co}] ${e.name}님 ${ym} 급여명세서\n\n`+slipText(e).split('\n').slice(1).join('\n')+`\n\n※ ${co}의 요청으로 명세똑똑이 보낸 문자입니다`,code:LIVE.code};
+    const body={ch:kind,to,subject,text:kind==='email'?slipText(e):window.V2SUBNOTE?window.V2SUBNOTE(e,co,ym):`[${co}] ${e.name}님 ${ym} 급여명세서\n\n`+slipText(e).split('\n').slice(1).join('\n')+`\n\n※ ${co}의 요청으로 명세똑똑이 보낸 문자입니다`,code:LIVE.code};
     if(kind==='email')body.html=`<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body><p>${esc(e.name)}님, ${esc(ym)} 급여명세서를 보내드립니다.</p>${slipHTML(e)}</body></html>`;
-    if(LIVE.att&&kind!=='alimtalk')try{if(kind==='sms')body.image=await slipJpeg(e);
+    if(LIVE.att&&kind!=='alimtalk'&&!(window.V2SUBNOTE&&kind==='sms'))try{if(kind==='sms')body.image=await slipJpeg(e);
       else{body.pdf=await toB64(await slipsPdf([e]));body.filename=`급여명세서_${S.payMonth||''}_${e.name}.pdf`}}catch(err){console.warn('첨부 실패',err)}
     if(kind==='alimtalk')body.vars={'#{이름}':e.name,'#{회사}':co,'#{귀속월}':ym,'#{실수령}':won(e.net)};
     try{const r=await fetch('/api/send',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),d=await r.json().catch(()=>({}));
@@ -3303,7 +3303,7 @@ render();
   const _doSend=doSend;
   doSend=async function(){if(!LIVE.on){await _doSend();if(LIVE.cfg)S.emps.forEach(e=>{const x=S.send[e.r];if(x&&x.s==='완료'&&!x.m)x.m='시연 발송이에요. 실제로 보내려면 위의 “실제로 보내기”를 켜 주세요'});render();return}if(S.sending)return;
     const sel=S.emps.filter(e=>S.checked[e.r]&&(S.send[e.r]||{}).s!=='완료');
-    if(sel.length&&!confirm(`${sel.length}명에게 실제로 문자·메일을 보냅니다. 받는 사람 번호와 주소가 맞는지 확인하셨나요?`))return;S.sending=true;
+    if(sel.length&&!window.V2NOCONFIRM&&!confirm(`${sel.length}명에게 실제로 문자·메일을 보냅니다. 받는 사람 번호와 주소가 맞는지 확인하셨나요?`))return;S.sending=true;
     for(const e of sel){S.send[e.r]={s:'발송 중'};render();
       const ch=chLabel(chOf(e.r)),t=new Date().toLocaleTimeString('ko-KR',{hour12:false});
       if(needPick()){S.send[e.r]={s:'보류',m:'표 선택 미확정 → 2단계에서 표를 확정하세요'};S.logs.push(`${t}  ${e.name}  보류 — 표 선택 미확정`);render();continue}
@@ -3343,7 +3343,7 @@ render();
   저장 위치는 버전1과 같은 이 브라우저(localStorage). 새로 생긴 키: msdd-v2-fail(실패 기록), msdd-v2-hide(직원관리에서 지운 사람)
 -->
 <style>
-:root[data-v2]{--accent:#3b5bdb;--accent-ink:#fff;--accent-soft:#edf2ff;--v2bg:#f5f7fb;--v2line:#e5e9f0;--v2ink:#1b2130;--v2mut:#6b7385;--v2side:248px}
+:root[data-v2]{--accent:#2f5fc4;--accent-ink:#fff;--accent-soft:#e9f2fc;--v2grad:linear-gradient(90deg,#1ea8dc 0%,#3a4fae 100%);--v2bg:#f5f7fb;--v2line:#e5e9f0;--v2ink:#1b2130;--v2mut:#6b7385;--v2side:248px}
 body.v2{background:var(--v2bg);padding:0!important;font-family:'Pretendard Variable',Pretendard,var(--font)}
 body.v2 #qnav,body.v2 header.top,body.v2 .eztop{display:none!important}
 body.v2 .wrap{max-width:none;margin:0 0 0 var(--v2side);padding:0 0 60px}
@@ -3351,10 +3351,11 @@ body.v2 #main{padding:20px 32px 0}
 body.v2 #cbbtn{top:14px!important;right:20px!important}
 body.v2 .ezwide{max-width:none}
 body.v2 .cbtop{background:var(--accent)}
+body.v2 .btn.pri{background:var(--v2grad);border-color:transparent;color:#fff}body.v2 .btn.pri:disabled{background:#a9bfe0}
 body.v2 .ezwide>.v2pg{margin-bottom:14px}
 #v2side{position:fixed;left:0;top:0;bottom:0;width:var(--v2side);background:#fff;border-right:1px solid var(--v2line);display:flex;flex-direction:column;z-index:50;padding:18px 14px}
 #v2side .lg{display:flex;align-items:center;gap:10px;padding:4px 10px 22px;font-weight:800;font-size:19px;color:var(--v2ink);letter-spacing:-.02em}
-#v2side .lg i{width:34px;height:34px;border-radius:10px;background:var(--accent);display:grid;place-items:center;color:#fff;font-style:normal;font-size:15px}
+#v2side .lg i{width:34px;height:34px;border-radius:10px;background:var(--v2grad);display:grid;place-items:center;color:#fff;font-style:normal;font-size:15px}
 #v2side .lg small{display:block;font-size:11px;font-weight:500;color:var(--v2mut);letter-spacing:0}
 #v2side .cap{font-size:11px;font-weight:600;color:#9aa1b0;padding:0 12px 8px;letter-spacing:.06em}
 #v2side nav{display:grid;gap:4px}
@@ -3395,7 +3396,7 @@ body.v2 .ezwide>.v2pg{margin-bottom:14px}
 .v2in:focus{outline:2px solid #bac8ff;border-color:var(--accent)}
 .v2srch{position:relative}.v2srch input{padding-left:32px;width:220px}.v2srch:before{content:'';position:absolute;left:11px;top:50%;width:11px;height:11px;margin-top:-7px;border:2px solid #9aa1b0;border-radius:50%}
 .v2btn{all:unset;box-sizing:border-box;cursor:pointer;font-size:13.5px;font-weight:600;padding:8px 14px;border-radius:9px;border:1px solid var(--v2line);background:#fff;color:#394150;display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
-.v2btn:hover{background:#f3f5f9}.v2btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}.v2btn.pri:hover{background:#364fc7}
+.v2btn:hover{background:#f3f5f9}.v2btn.pri{background:var(--v2grad);border-color:transparent;color:#fff}.v2btn.pri:hover{filter:brightness(1.07)}
 .v2btn.sm{padding:5px 10px;font-size:12.5px}.v2btn.dan{color:#c92a2a}.v2btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .v2link{all:unset;cursor:pointer;color:var(--accent);font-weight:600;font-size:13px}.v2link.dan{color:#c92a2a}.v2link:hover{text-decoration:underline}
 .v2t{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px}
@@ -3417,6 +3418,25 @@ body.v2 .ezwide>.v2pg{margin-bottom:14px}
 .v2pager{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:12.5px;color:var(--v2mut)}
 .v2tabs{display:flex;gap:4px;background:#f1f3f7;border-radius:10px;padding:3px}
 .v2tabs button{all:unset;cursor:pointer;font-size:13px;padding:6px 12px;border-radius:8px;color:var(--v2mut)}.v2tabs button.on{background:#fff;color:var(--v2ink);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.v2bars{display:flex;align-items:flex-end;gap:18px;height:170px;padding:0 6px;border-bottom:1px solid var(--v2line)}
+.v2bars button{all:unset;cursor:pointer;flex:1;max-width:90px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;height:100%;font-size:12px;color:var(--v2mut)}
+.v2bars i{display:flex;flex-direction:column;justify-content:flex-end;width:44px;background:#bcd3f2;border-radius:8px 8px 3px 3px;overflow:hidden}
+.v2bars i s{display:block;background:#6f9be0;text-decoration:none}
+.v2bars button.on i{background:#9fc1ee}.v2bars button.on i s{background:var(--v2grad)}.v2bars button.on{color:var(--v2ink);font-weight:700}
+.v2bars em{font-style:normal;font-size:11.5px;color:var(--v2ink);font-variant-numeric:tabular-nums}
+.v2bars button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.lg1,.lg2{display:inline-block;width:10px;height:10px;border-radius:3px;background:#6f9be0;vertical-align:-1px;margin-left:6px}.lg2{background:#bcd3f2}
+/* 발송 표 */
+body.v2 .ez.v2ez{max-width:1080px;padding-bottom:120px}
+.v2send .v2t td{vertical-align:top;white-space:normal}.v2send .v2t td .nm{white-space:nowrap}
+.v2ct{width:100%;min-width:170px}.v2ct.bad{border-color:#e03131;background:#fff5f5}.v2ct.empty{border-color:#f0a8a8}
+.v2fe{font-size:11.5px;color:#c92a2a;min-height:0;margin-top:3px}
+.v2send tr.v2done td{background:#f8fdf9}
+.v2subs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+.v2subs label{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;border:1.5px solid var(--v2line);border-radius:12px;padding:12px 14px;cursor:pointer;background:#fff}
+.v2subs label input{grid-row:1/3;width:18px;height:18px;accent-color:var(--accent)}.v2subs label b{font-size:14px;color:var(--v2ink)}.v2subs label span{font-size:12px;color:var(--v2mut)}
+.v2subs label.on{border-color:var(--accent);background:var(--accent-soft)}
+@media (max-width:900px){.v2subs{grid-template-columns:1fr}}
 /* 마우스를 올리면 뜨는 팝업 */
 #v2pop{position:fixed;z-index:80;background:#fff;border:1px solid #dfe3ec;border-radius:12px;box-shadow:0 12px 32px rgba(27,33,48,.16);padding:14px 16px;min-width:280px;max-width:440px;font-size:13px;pointer-events:none;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
 #v2pop.show{opacity:1;transform:none}
@@ -3441,37 +3461,41 @@ body.v2 .ezwide>.v2pg{margin-bottom:14px}
 #v2modal .act{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 #v2modal .err{color:#c92a2a;font-size:12.5px}
 #v2modal iframe{width:100%;height:520px;border:1px solid var(--v2line);border-radius:10px;background:#f4f6f9}
-/* 로그인 */
-#v2login{position:fixed;inset:0;z-index:200;display:grid;grid-template-columns:minmax(380px,46%) 1fr;background:#fff;font-family:'Pretendard Variable',Pretendard,var(--font)}
+/* 로그인 (피그마 ERP Sign In 화면 따라감) */
+#v2login{position:fixed;inset:0;z-index:200;background:#fff;font-family:'Pretendard Variable',Pretendard,var(--font);overflow:auto}
 #v2login[hidden]{display:none}
-#v2login .l{background:linear-gradient(150deg,#3b5bdb 0%,#4c6ef5 55%,#748ffc 100%);color:#fff;padding:48px 56px;display:flex;flex-direction:column;position:relative;overflow:hidden}
-#v2login .l:after{content:'';position:absolute;right:-120px;bottom:-120px;width:420px;height:420px;border-radius:50%;background:rgba(255,255,255,.08)}
-#v2login .l:before{content:'';position:absolute;right:80px;top:-80px;width:240px;height:240px;border-radius:50%;background:rgba(255,255,255,.06)}
-#v2login .lg{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px}
-#v2login .lg i{width:38px;height:38px;border-radius:11px;background:#fff;color:#3b5bdb;display:grid;place-items:center;font-style:normal}
-#v2login .hero{margin:auto 0;position:relative;z-index:1}
-#v2login .hero h2{font-size:34px;line-height:1.3;font-weight:800;letter-spacing:-.03em;margin:0 0 14px;color:#fff}
-#v2login .hero p{font-size:15.5px;line-height:1.65;opacity:.9;margin:0 0 28px}
-#v2login .feat{display:grid;gap:12px}
-#v2login .feat div{display:flex;gap:12px;align-items:center;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:12px 14px;font-size:14px}
-#v2login .feat b{width:28px;height:28px;border-radius:8px;background:#fff;color:#3b5bdb;display:grid;place-items:center;font-size:13px;flex:0 0 28px}
-#v2login .foot{font-size:12.5px;opacity:.75;position:relative;z-index:1}
-#v2login .r{display:grid;place-items:center;padding:40px}
-#v2login form{width:min(400px,100%)}
-#v2login form h1{font-size:28px;font-weight:800;color:var(--v2ink);letter-spacing:-.02em;margin:0 0 6px}
-#v2login form .sub{color:var(--v2mut);font-size:14px;margin:0 0 30px}
-#v2login label{display:grid;gap:7px;font-size:13px;font-weight:600;color:#424a5a;margin-bottom:16px}
-#v2login input[type=text],#v2login input[type=password]{font:inherit;font-size:15px;padding:13px 14px;border:1px solid #d9dee8;border-radius:11px;color:var(--v2ink);background:#fff;width:100%;box-sizing:border-box}
-#v2login input:focus{outline:3px solid #dbe4ff;border-color:#3b5bdb}
-#v2login .pw{position:relative}#v2login .pw button{all:unset;cursor:pointer;position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:12.5px;color:#6b7385;font-weight:600}
-#v2login .row{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#5c6577;margin:-2px 0 22px}
-#v2login .row label{display:flex;flex-direction:row;align-items:center;gap:7px;margin:0;font-weight:500}
-#v2login .go{all:unset;box-sizing:border-box;cursor:pointer;width:100%;text-align:center;background:#3b5bdb;color:#fff;font-weight:700;font-size:15.5px;padding:14px;border-radius:11px}
-#v2login .go:hover{background:#364fc7}#v2login .go:focus-visible{outline:3px solid #bac8ff}
-#v2login .msg{min-height:20px;color:#c92a2a;font-size:13px;margin:12px 0 0;text-align:center}
-#v2login .hint{margin-top:26px;font-size:12.5px;color:#9aa1b0;text-align:center;line-height:1.6}
+#v2login .hd{display:flex;align-items:center;justify-content:space-between;max-width:1120px;margin:0 auto;padding:36px 48px 0}
+#v2login .lg{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:#40495a}
+#v2login .lg i{width:30px;height:30px;border-radius:50%;background:conic-gradient(#e03131 0 50%,#2f6fd6 50% 100%);display:block}
+#v2login .lg b{font-size:13px;color:#2f6fd6;font-weight:800;letter-spacing:-.01em}
+#v2login .su{all:unset;cursor:pointer;font-size:13.5px;color:#2f5fc4;border:1px solid #2f5fc4;border-radius:8px;padding:9px 18px}
+#v2login .su:hover{background:#f0f6fd}
+#v2login .bd{max-width:1120px;margin:0 auto;padding:7vh 48px 40px;display:grid;grid-template-columns:minmax(0,400px) 1fr;gap:60px;align-items:center}
+#v2login form .wb{font-size:14px;color:#40495a;margin:0 0 4px}
+#v2login form h1{font-size:30px;font-weight:800;color:#141a26;letter-spacing:-.02em;margin:0 0 34px}
+#v2login label{display:grid;gap:8px;font-size:13.5px;font-weight:600;color:#2a3140;margin-bottom:20px}
+#v2login input[type=text],#v2login input[type=password]{font:inherit;font-size:15px;padding:14px 15px;border:1px solid #d7dce5;border-radius:9px;color:#141a26;background:#fff;width:100%;box-sizing:border-box}
+#v2login input::placeholder{color:#a3aab7}
+#v2login input:focus{outline:3px solid #d7e8fa;border-color:#2f8fd6}
+#v2login .pw{position:relative}#v2login .pw button{all:unset;cursor:pointer;position:absolute;right:12px;top:50%;transform:translateY(-50%);width:28px;height:28px;display:grid;place-items:center;color:#6b7385;border-radius:6px}
+#v2login .pw button:focus-visible{outline:2px solid #2f8fd6}#v2login .pw svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#v2login .row{display:flex;justify-content:space-between;align-items:center;font-size:13.5px;color:#40495a;margin:-4px 0 30px}
+#v2login .row label{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0;font-weight:500}
+#v2login .row label input{width:16px;height:16px;accent-color:#2f5fc4}
+#v2login .fg{all:unset;cursor:pointer;color:#2f6fd6;font-size:13.5px}#v2login .fg:hover{text-decoration:underline}
+#v2login .go{all:unset;box-sizing:border-box;cursor:pointer;width:100%;text-align:center;background:var(--v2grad);color:#fff;font-weight:700;font-size:15.5px;padding:15px;border-radius:9px;box-shadow:0 6px 16px rgba(47,95,196,.25)}
+#v2login .go:hover{filter:brightness(1.07)}#v2login .go:focus-visible{outline:3px solid #b9d7f5}
+#v2login .msg{min-height:20px;color:#c92a2a;font-size:13px;margin:14px 0 0}
+#v2login .hint{margin-top:18px;font-size:12.5px;color:#9aa1b0;line-height:1.6}
+#v2login .art{background:linear-gradient(160deg,#f2f8fe 0%,#e6effb 100%);border-radius:24px;min-height:440px;padding:36px;display:flex;flex-direction:column;justify-content:center;gap:14px}
+#v2login .art h2{font-size:24px;line-height:1.4;color:#18233a;margin:0;letter-spacing:-.02em}
+#v2login .art p{font-size:14px;color:#56607a;margin:0 0 8px;line-height:1.6}
+#v2login .art .mini{background:#fff;border-radius:14px;padding:14px 16px;box-shadow:0 8px 24px rgba(40,70,130,.08);display:flex;align-items:center;gap:12px;font-size:13.5px;color:#2a3140}
+#v2login .art .mini b{width:30px;height:30px;border-radius:9px;background:var(--v2grad);color:#fff;display:grid;place-items:center;font-size:13px;flex:0 0 30px}
+#v2login .art .mini span{margin-left:auto;font-size:12px;color:#2b8a3e;font-weight:700}
+#v2login .lft{text-align:center;font-size:12px;color:#a3aab7;padding:10px 0 30px}
 body.v2locked{overflow:hidden}body.v2locked #cbbtn,body.v2locked #cbp{display:none!important}
-@media (max-width:900px){#v2login{grid-template-columns:1fr}#v2login .l{display:none}
+@media (max-width:900px){#v2login .bd{grid-template-columns:1fr;padding:40px 24px}#v2login .art{display:none}#v2login .hd{padding:24px 24px 0}
  :root[data-v2]{--v2side:76px}#v2side .lg small,#v2side .lg span,#v2side .mi span,#v2side .cap,#v2side .me div{display:none}#v2side{padding:16px 10px}#v2side button.mi{justify-content:center}
  body.v2 #main{padding:16px}#v2top{padding:14px 70px 12px 16px;flex-wrap:wrap}}
 </style>
@@ -3488,7 +3512,7 @@ const authOk=()=>{const a=authGet();return !!(a&&a.u&&ACC[h53(a.u)]&&(!a.exp||a.
 function authSet(u,keep){const v=JSON.stringify({u,at:Date.now(),exp:keep?Date.now()+7*864e5:0});try{(keep?localStorage:sessionStorage).setItem(AK,v)}catch(_){}}
 function logout(){try{sessionStorage.removeItem(AK);localStorage.removeItem(AK)}catch(_){}drawLogin();}
 
-const V2=window.V2={page:(()=>{try{return sessionStorage.getItem('msdd-v2-page')||'send'}catch(_){return 'send'}})(),
+const V2=window.V2={page:(()=>{try{return sessionStorage.getItem('msdd-v2-page')||'monthly'}catch(_){return 'monthly'}})(),
   q:'',co:'',m:'',sq:'',sco:'',eq:'',eco:'',pg:1,epg:1,sel:null};
 document.documentElement.setAttribute('data-v2','');document.documentElement.setAttribute('data-theme','light');document.body.classList.add('v2');
 
@@ -3539,7 +3563,6 @@ function trackFails(){if(!S||!S.emps)return;let ch=false;
       if(i>=0)FAIL[i]=rec;else FAIL.push(rec);ch=true}
     else if(x.s==='완료'&&i>=0){FAIL.splice(i,1);ch=true}});
   if(ch){if(FAIL.length>600)FAIL=FAIL.slice(-600);lsp(FAIL_KEY,FAIL)}}
-if(typeof doSend==='function'){const _ds=doSend;doSend=async function(){const r=await _ds.apply(this,arguments);trackFails();try{render()}catch(_){}return r}}
 if(typeof resendOne==='function'){const _ro=resendOne;resendOne=async function(){const r=await _ro.apply(this,arguments);trackFails();try{render()}catch(_){}return r}}
 
 /* ---------- 팝업 ---------- */
@@ -3600,6 +3623,10 @@ function monthlyHTML(){const cos=companies().filter(c=>ledgerList().some(r=>nCo(
      <div class="k"><i class="c4">${ICON.users}</i><div><span>직원 수</span><b>${(r.emps||[]).length}명</b><small>${prev?'전월 '+(prev.emps||[]).length+'명':'전월 기록 없음'}</small></div></div>
      <div class="k"><i class="c5">${ICON.check}</i><div><span>명세서 발송</span><b>${sentN} / ${(r.emps||[]).length}</b><small>${sentN===(r.emps||[]).length?'모두 보냄':'보내지 않은 직원 '+((r.emps||[]).length-sentN)+'명'}</small></div></div>
    </div>
+   ${(()=>{const R6=recs.slice(0,6).reverse(),mx=Math.max(1,...R6.map(x=>(x.emps||[]).reduce((t,e)=>t+(+e.gross||0),0)));
+     return `<div class="v2card"><div class="v2hd"><h2>월별 인건비</h2><span class="v2note">지급총액 · 막대를 누르면 그달로 바뀌어요</span></div><div class="v2bars">${R6.map(x=>{const g=(x.emps||[]).reduce((t,e)=>t+(+e.gross||0),0),nt=(x.emps||[]).reduce((t,e)=>t+(+e.net||0),0);
+       return `<button class="${x.month===V2.m?'on':''}" data-v2="pickm" data-m="${x.month}" aria-label="${mL(x.month)} 지급총액 ${won(g)}원"><em>${(g/1e4).toLocaleString('ko-KR',{maximumFractionDigits:0})}만</em><i style="height:${Math.max(6,Math.round(g/mx*120))}px"><s style="height:${Math.round(nt/Math.max(1,g)*100)}%"></s></i><span>${mL(x.month)}</span></button>`}).join('')}</div>
+       <div class="v2note" style="margin-top:8px"><span class="lg1"></span> 실수령 <span class="lg2"></span> 공제</div></div>`})()}
    <div class="v2card"><div class="v2hd"><h2>${esc(r.company)} ${mL(r.month)} 급여 내역</h2><span class="v2note">줄에 마우스를 올리면 항목별 금액이 보여요 · 원본 ${esc(r.file||'-')}</span></div>
     <div class="v2scroll"><table class="v2t"><thead><tr><th>No</th><th>이름</th><th>부서</th><th class="n">기본급</th><th class="n">수당 등</th><th class="n">지급총액</th><th class="n">4대보험</th><th class="n">소득세·지방세</th><th class="n">공제총액</th><th class="n">실수령액</th><th>발송</th></tr></thead>
      <tbody>${rows||`<tr><td colspan="11" class="v2empty">검색한 직원이 없어요</td></tr>`}</tbody>
@@ -3618,11 +3645,12 @@ function batches(){const m={};
   FAIL.forEach(f=>{const k=nCo(f.co)+'|'+f.month;const b=m[k]=m[k]||{co:f.co,month:f.month,ppl:{},last:''};const p=b.ppl[f.name]=b.ppl[f.name]||{name:f.name,recs:[]};p.fail=f;if((f.at||'')>b.last)b.last=f.at||''});
   return Object.values(m).map(b=>{const L=ledRec(b.co,b.month);const P=Object.values(b.ppl).map(p=>{const st=sentStatus(b.co,b.month,p.name),le=L&&(L.emps||[]).find(e=>e.name===p.name);
       const last=p.recs.slice().sort((a,c)=>(a.at||a.sched||'')<(c.at||c.sched||'')?1:-1)[0];
-      return {name:p.name,st,ch:(last&&last.ch)||(p.fail&&p.fail.ch)||'',net:le?le.net:(last&&last.net)||(p.fail&&p.fail.net)||0,gross:le?le.gross:(p.fail&&p.fail.gross)||null,ded:le?le.ded:(p.fail&&p.fail.ded)||null,rec:last,why:p.fail&&p.fail.why}});
+      const chs=[...new Set(p.recs.filter(x=>x.status!=='취소').map(x=>x.ch))].sort((a,c)=>a==='이메일'?-1:c==='이메일'?1:0);
+      return {name:p.name,st,ch:chs.length?chs.map(chName).join('+'):(p.fail&&p.fail.ch)||'',net:le?le.net:(last&&last.net)||(p.fail&&p.fail.net)||0,gross:le?le.gross:(p.fail&&p.fail.gross)||null,ded:le?le.ded:(p.fail&&p.fail.ded)||null,rec:last,why:p.fail&&p.fail.why}});
     return {...b,P,n:P.length,ok:P.filter(p=>p.st.k==='ok').length,err:P.filter(p=>p.st.k==='err').length,wait:P.filter(p=>p.st.k==='wait').length,
       gross:P.reduce((s,p)=>s+(+p.gross||0),0),net:P.reduce((s,p)=>s+(+p.net||0),0),ded:P.reduce((s,p)=>s+(+p.ded||0),0)}})
    .sort((a,b)=>a.month===b.month?(a.co||'').localeCompare(b.co||'','ko'):a.month<b.month?1:-1)}
-const chName=c=>c==='알림톡'?'카카오톡':c||'-';
+const chName=c=>c==='알림톡'?'카카오톡':c==='이메일'?'메일':c||'-';
 function slipsHTML(){const all=batches(),cos=[...new Set(all.map(b=>nCo(b.co)))].map(k=>({k,name:all.find(b=>nCo(b.co)===k).co}));
   const B=all.filter(b=>(!V2.sco||nCo(b.co)===V2.sco)&&(!V2.sq||b.co.includes(V2.sq)||b.P.some(p=>p.name.includes(V2.sq))||mL(b.month).includes(V2.sq)));
   const tot=k=>B.reduce((s,b)=>s+b[k],0);
@@ -3635,7 +3663,7 @@ function slipsHTML(){const all=batches(),cos=[...new Set(all.map(b=>nCo(b.co)))]
      <tr class="tot"><td>합계</td><td class="n">${wn(b.net)}</td><td class="n">${wn(b.gross)}</td><td class="n">${wn(b.ded)}</td><td></td></tr></tbody></table>
      <div class="ft">줄을 누르면 직원별 명세서를 열어 볼 수 있어요</div>`;
     return `<tr data-v2pop="${key}" data-v2="batch" data-k="${esc(nCo(b.co)+'|'+b.month)}" tabindex="0" style="cursor:pointer"><td>${S0+i+1}</td><td><b>${esc(b.co)}</b></td><td>${mL(b.month)}</td><td class="n">${b.n}명</td><td class="n">${wn(b.gross)}</td><td class="n">${wn(b.net)}</td>
-      <td class="n"><span style="color:#2b8a3e;font-weight:700">${b.ok}</span></td><td class="n"><span style="color:${b.err?'#c92a2a':'#9aa1b0'};font-weight:700">${b.err}</span></td>
+      <td class="n"><span style="color:#2b8a3e;font-weight:700">${b.ok}</span></td><td class="n">${b.err?`<button class="v2link dan" data-v2="fails" data-k="${esc(nCo(b.co)+'|'+b.month)}" title="실패 이유 보기">${b.err}건</button>`:'<span style="color:#9aa1b0;font-weight:700">0</span>'}</td>
       <td>${b.err?pill('p-err','실패 있음'):b.wait?pill('p-wait','예약 있음'):b.ok===b.n?pill('p-ok','모두 보냄'):pill('p-no','일부')}</td><td>${esc(String(b.last||'-').slice(0,16).replace('T',' '))}</td></tr>`}).join('');
   return `<div class="v2pg">
    <div class="v2kpi">
@@ -3657,6 +3685,11 @@ function openBatch(k){const b=batches().find(x=>nCo(x.co)+'|'+x.month===k);if(!b
    ${b.P.map((p,i)=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(chName(p.ch))}</td><td>${esc((p.rec&&p.rec.to)||'-')}</td><td class="n">${wn(p.net)}</td><td>${stPill(p.st)}${p.why?`<div class="v2note" style="white-space:normal;max-width:220px">${esc(p.why)}</div>`:''}</td><td>${esc(String((p.rec&&(p.rec.at||p.rec.sched))||(p.fail&&p.fail.at)||'-').slice(0,16).replace('T',' '))}</td>
      <td>${p.rec&&p.rec.html?`<button class="v2link" data-v2="slipview" data-k="${esc(k)}" data-i="${i}">명세서 보기</button>`:''}</td></tr>`).join('')}</tbody></table></div>
    <div id="v2slipv"></div><div class="act"><button class="v2btn" data-v2="close">닫기</button></div>`,true)}
+function openFails(k){const b=batches().find(x=>nCo(x.co)+'|'+x.month===k);if(!b)return;const F=b.P.filter(p=>p.st.k==='err');
+  modal(`<h3>${esc(b.co)} · ${mL(b.month)} 발송 실패 ${F.length}건</h3><p class="v2note">이유를 보고 직원관리에서 연락처를 고친 뒤 명세서발송에서 다시 보내 주세요.</p>
+   <div class="v2scroll" style="margin:14px 0"><table class="v2t"><thead><tr><th>이름</th><th>보낸 방법</th><th>실패 이유</th><th>시각</th></tr></thead><tbody>
+   ${F.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(chName(p.ch))}</td><td style="white-space:normal;color:#c92a2a">${esc(p.why||'이유 기록 없음')}</td><td>${esc(String((b.ppl&&b.ppl[p.name]&&b.ppl[p.name].fail&&b.ppl[p.name].fail.at)||'-').slice(0,16))}</td></tr>`).join('')}</tbody></table></div>
+   <div class="act"><button class="v2btn" data-v2="close">닫기</button><button class="v2btn pri" data-v2nav="staff">직원관리에서 연락처 고치기</button></div>`)}
 function slipView(k,i){const b=batches().find(x=>nCo(x.co)+'|'+x.month===k);const p=b&&b.P[+i];const box=document.getElementById('v2slipv');if(!p||!box)return;
   box.innerHTML='<iframe title="명세서 미리보기"></iframe>';const fr=box.querySelector('iframe');
   fr.srcdoc='<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>'+(typeof PAPER_CSS==='string'?PAPER_CSS:'')+'body{background:#f4f6f9;padding:16px}</style></head><body>'+p.rec.html+'</body></html>'}
@@ -3744,21 +3777,77 @@ function exportStaff(){if(typeof XLSX==='undefined')return;const aoa=[['사업�
 function seedV2(){try{seedHanbit()}catch(e){console.warn(e)}
   const recs=ledgerList().filter(r=>r.demo&&r.company===CAFE).sort((a,b)=>a.month<b.month?-1:1);
   const has=SENT.some(x=>x.demo);if(!has){recs.forEach(r=>{(r.emps||[]).forEach((e,j)=>{const b=BOOK.find(x=>x.biz===CAFE&&x.name===e.name)||{};
-      const fail=r.month==='2026-10'&&e.name==='윤동우';const ch=b.kakao&&b.phone?'알림톡':b.email?'이메일':'문자';
+      const fail=r.month==='2026-10'&&e.name==='윤동우';const ch='이메일';
       const at=r.month.replace(/-(\d\d)$/,(x,mm)=>'-'+mm)+'-25 10:'+String(10+j).padStart(2,'0');
       const at2=(()=>{const [y,mm]=r.month.split('-').map(Number);const d=new Date(y,mm,5);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-05 10:${String(10+j).padStart(2,'0')}`})();
       if(fail){const i=FAIL.findIndex(f=>f.co===CAFE&&f.month===r.month&&f.name===e.name);const f={co:CAFE,month:r.month,name:e.name,ch:'이메일',why:'받는 메일 주소가 없어요(시연)',at:at2,net:e.net,gross:e.gross,ded:e.ded,demo:true};if(i>=0)FAIL[i]=f;else FAIL.push(f);return}
       const html=`<div class="paper"><h2>${esc(mL(r.month).replace('.','년 '))}월 급여명세서</h2><div class="meta"><span>회사 ${esc(CAFE)}</span><span>성명 ${esc(e.name)}</span></div><div class="cols"><h4>지급</h4>${Object.entries(e.items||{}).filter(([k])=>STD[k]&&STD[k].kind==='earn').map(([k,v])=>`<div class="row"><span>${esc(STD[k].label)}</span><span>${won(v)}</span></div>`).join('')}<h4>공제</h4>${Object.entries(e.items||{}).filter(([k])=>STD[k]&&STD[k].kind==='ded').map(([k,v])=>`<div class="row"><span>${esc(STD[k].label)}</span><span>${won(v)}</span></div>`).join('')}</div><div class="row" style="font-weight:700"><span>실수령액</span><span>${won(e.net)}원</span></div><p style="font-size:11px;color:#888">시연용 가상 데이터</p></div>`;
-      SENT.push({id:'demo'+r.month+j,co:CAFE,month:r.month,file:'시연용 데이터',name:e.name,b6:e.birth||'',p4:String(b.phone||'').slice(-4),ch,to:ch==='이메일'?String(b.email||'').replace(/^(.).*@/,'$1***@'):maskP(b.phone),at:at2,sched:'',status:'보냄',opened:j%2?at2:'',tries:1,html,net:e.net,demo:true})})});
+      SENT.push({id:'demo'+r.month+j,co:CAFE,month:r.month,file:'시연용 데이터',name:e.name,b6:e.birth||'',p4:String(b.phone||'').slice(-4),ch,to:String(b.email||'').replace(/^(.).*@/,'$1***@'),at:at2,sched:'',status:'보냄',opened:j%2?at2:'',tries:1,html,net:e.net,demo:true});
+      if(b.kakao&&b.phone)SENT.push({id:'demok'+r.month+j,co:CAFE,month:r.month,file:'시연용 데이터',name:e.name,b6:e.birth||'',p4:String(b.phone||'').slice(-4),ch:'알림톡',to:maskP(b.phone),at:at2,sched:'',status:'보냄',opened:'',tries:1,html,net:e.net,demo:true})})});
     saveSent();lsp(FAIL_KEY,FAIL)}
   if(typeof LVIEW!=='undefined')LVIEW.msg='';V2.co=nCo(CAFE);V2.m='';V2.flash='시연용 카페소라결 8~10월 급여, 직원 6명, 보낸 명세서 기록을 넣었어요(모두 가상 데이터).';render()}
+
+/* =================== 2) 명세서발송: 메일 기본 + 문자·카톡은 함께 보내는 알림 (멘토 회의 12/10) ===================
+   - 명세서는 회사 증빙이라 항상 메일로 보냄(기본). 문자·카톡은 "메일로 보냈으니 확인하세요" 알림만 함께 보냄.
+   - 직원마다 메일·휴대폰 칸을 둘 다 펼쳐 바로 고침. 휴대폰 칸은 숫자·-만, 메일은 형식 검사.
+   - 보낼 방법: 메일만 / 문자도 같이 / 카톡도 같이 (예전의 "모두 ○○로 보내기" 버튼은 뺌) */
+V2.sub=(()=>{try{return sessionStorage.getItem('msdd-v2-sub')||''}catch(_){return ''}})();
+const SUBS=[['','메일만 보내기','명세서 PDF를 메일로 보내요'],['문자','문자도 같이 보내기','메일과 함께 “메일을 확인하세요” 문자를 보내요'],['알림톡','카카오톡도 같이 보내기','메일과 함께 카카오톡 알림을 보내요']];
+const okMail=v=>/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(String(v||'').trim()),okTel=v=>/^01\d-?\d{3,4}-?\d{4}$/.test(String(v||'').replace(/\s/g,''));
+function v2SendList(){if(typeof ezRows!=='function')return '';const rows=ezRows().filter(r=>r.ok),stat=e=>S.send[e.r]||{s:'대기'};
+  const sel=rows.filter(r=>S.checked[r.e.r]!==false);
+  const tr=r=>{const e=r.e,c=S.contacts[e.r]||{},m=(S.match||{})[e.r],st=stat(e),sub=(S.v2sub||{})[e.r],em=String(c.email||''),ph=String(c.phone||'');
+    const ask=!(c.email||c.phone)&&m&&(m.status==='check'||m.status==='multi')?`<div class="v2note" style="white-space:normal;margin-top:4px">연락처 확인: ${esc(m.why||'')} ${(m.rec?[m.rec]:m.cands).map((b,i)=>`<button class="v2link" data-act="usematch" data-r="${e.r}" data-i="${i}">${esc(b.name)} · ${esc(b.phone?'…'+b.phone.slice(-4):b.email||'')} 맞아요</button>`).join(' ')}</div>`:'';
+    const kk=V2.sub==='알림톡'&&c.kakao===false?'<div class="v2note" style="color:#c2780a">카카오톡 수신 미동의 → 알림은 문자로</div>':'';
+    return `<tr class="${st.s==='완료'?'v2done':''}"><td><input type="checkbox" data-chk="${e.r}" ${S.checked[e.r]!==false?'checked':''} aria-label="${esc(e.name)} 보내기"></td>
+     <td><div class="nm"><i>${esc(ini(e.name))}</i><div>${esc(e.name)}<div class="v2note">${esc([e.dept,'실수령 '+won(e.net)+'원'].filter(Boolean).join(' · '))}</div></div></div>${ask}</td>
+     <td><input class="v2in v2ct ${em&&!okMail(em)?'bad':''} ${!em?'empty':''}" type="email" inputmode="email" data-ct="email" data-r="${e.r}" value="${esc(em)}" placeholder="메일 주소 (필수)" aria-label="${esc(e.name)} 메일"><div class="v2fe">${!em?'메일 주소가 없으면 보낼 수 없어요':em&&!okMail(em)?'메일 주소 형식이 맞지 않아요':''}</div></td>
+     <td><input class="v2in v2ct ${ph&&!okTel(ph)?'bad':''}" type="tel" inputmode="numeric" data-ct="phone" data-r="${e.r}" value="${esc(ph)}" placeholder="010-0000-0000" maxlength="13" aria-label="${esc(e.name)} 휴대폰"><div class="v2fe">${ph&&!okTel(ph)?'010으로 시작하는 번호를 넣어 주세요':V2.sub&&!ph?'알림을 보내려면 번호가 필요해요':''}</div>${kk}</td>
+     <td>${st.s==='완료'?pill('p-ok','메일 보냄'):st.s==='실패'?pill('p-err','실패'):st.s==='예약'?pill('p-wait','예약'):st.s==='발송 중'?pill('p-blue','보내는 중'):st.s==='보류'?pill('p-err','보류'):pill('p-no','대기')}${sub?' '+(sub.s==='완료'?pill('p-ok',(sub.ch==='알림톡'?'카톡':'문자')+' 보냄'):pill('p-err',(sub.ch==='알림톡'?'카톡':'문자')+' 실패')):''}
+       ${st.m&&st.s!=='완료'?`<div class="v2note" style="white-space:normal;max-width:220px">${esc(st.m)}</div>`:''}${sub&&sub.s!=='완료'&&sub.m?`<div class="v2note" style="white-space:normal;max-width:220px">${esc(sub.m)}</div>`:''}</td>
+     <td style="text-align:right"><button class="v2link" data-act="ezpv" data-r="${e.r}">미리보기</button> <span class="v2note">·</span> <button class="v2link" data-act="ezpdf" data-r="${e.r}">PDF</button></td></tr>`};
+  const noMail=sel.filter(r=>!okMail((S.contacts[r.e.r]||{}).email)).length;
+  return `<div class="v2card v2send"><div class="v2hd"><h2>받는 사람 ${rows.length}명</h2><span class="v2note">명세서는 메일로 보내요. 칸을 눌러 메일·휴대폰을 바로 고칠 수 있어요.</span><span class="sp"></span>${noMail?pill('p-err','메일 주소 확인 '+noMail+'명'):pill('p-ok','메일 주소 모두 있음')}</div>
+   <div class="v2scroll"><table class="v2t"><thead><tr><th style="width:34px"><input type="checkbox" data-v2="chkall" ${sel.length===rows.length&&rows.length?'checked':''} aria-label="모두 고르기"></th><th>이름</th><th>메일 (명세서 받는 곳)</th><th>휴대폰 (알림)</th><th>상태</th><th></th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>
+   <div class="v2subs" role="radiogroup" aria-label="함께 보낼 알림">${SUBS.map(([k,l,d])=>`<label class="${V2.sub===k?'on':''}"><input type="radio" name="v2sub" value="${k}" ${V2.sub===k?'checked':''}><b>${l}</b><span>${d}</span></label>`).join('')}</div>
+   <div class="v2hd" style="margin:12px 0 0"><button class="v2btn" data-act="ezpdfall" ${sel.length?'':'disabled'}>명세서 전체 PDF 받기 (${sel.length}명)</button><span class="sp"></span><span class="v2note">고른 ${sel.length}명 · 아래 “발송하기”를 누르면 보내요</span></div></div>`}
+function v2SendPatch(){if(V2.page!=='send'||typeof scrNow!=='function'||scrNow()!=='send')return;const main=document.getElementById('main');
+  const L=main.querySelector('.ez .ezlist');if(!L)return;const bulk=main.querySelector('.ez .bulk');
+  const box=document.createElement('div');box.innerHTML=v2SendList();L.replaceWith(box.firstElementChild);if(bulk)bulk.remove();
+  main.querySelector('.ez').classList.add('v2ez')}
+/* 휴대폰 칸: 숫자와 - 만 */
+document.addEventListener('input',ev=>{const t=ev.target;if(t&&t.matches&&t.matches('.v2ct[data-ct="phone"]')){const v=t.value.replace(/[^\d-]/g,'').slice(0,13);if(v!==t.value)t.value=v}},true);
+document.addEventListener('change',ev=>{const t=ev.target;if(t&&t.name==='v2sub'){V2.sub=t.value;try{sessionStorage.setItem('msdd-v2-sub',V2.sub)}catch(_){}render()}
+  if(t&&t.dataset&&t.dataset.v2==='chkall'){ezRows().filter(r=>r.ok).forEach(r=>{S.checked[r.e.r]=t.checked});render()}});
+window.V2SUBNOTE=null;
+function subText(e,co,ym){const c=S.contacts[e.r]||{},m=String(c.email||'').replace(/^(.{2}).*(@.*)$/,'$1***$2');
+  return `[${co}] ${e.name}님, ${ym} 급여명세서를 메일(${m})로 보냈어요. 메일함에서 확인해 주세요.\n\n※ ${co}의 요청으로 명세똑똑이 보낸 알림입니다`}
+/* 발송: 1) 모두 메일로  2) 메일이 나간 사람에게만 문자·카톡 알림  3) 실패 기록 → 실패 없으면 명세서관리로 이동 */
+if(typeof doSend==='function'){const _ds=doSend;doSend=async function(){
+  const rows=S.emps.filter(e=>S.checked[e.r]!==false&&(S.send[e.r]||{}).s!=='완료');
+  S.v2sub=S.v2sub||{};rows.forEach(e=>{S.chan[e.r]='이메일';delete S.v2sub[e.r]});
+  await _ds.apply(this,arguments);
+  const sub=V2.sub,ok=rows.filter(e=>(S.send[e.r]||{}).s==='완료');
+  if(sub&&ok.length){const keep={...S.checked},main={};ok.forEach(e=>{main[e.r]=S.send[e.r]});
+    S.emps.forEach(e=>{S.checked[e.r]=ok.includes(e)&&okTel((S.contacts[e.r]||{}).phone)});
+    ok.forEach(e=>{if(!S.checked[e.r]){S.v2sub[e.r]={s:'실패',ch:sub,m:'휴대폰 번호가 없어 알림은 못 보냈어요'};return}
+      const c=S.contacts[e.r]||{};S.chan[e.r]=sub==='알림톡'&&c.kakao===false?'문자':sub;S.send[e.r]={s:'대기'}});
+    window.V2NOCONFIRM=true;window.V2SUBNOTE=subText;
+    try{await _ds.apply(this,arguments)}finally{window.V2NOCONFIRM=false;window.V2SUBNOTE=null}
+    ok.forEach(e=>{if(S.checked[e.r]){const x=S.send[e.r]||{};S.v2sub[e.r]={s:x.s==='완료'?'완료':'실패',ch:S.chan[e.r],m:x.s==='완료'?'':(x.m||'')}}S.send[e.r]=main[e.r];S.chan[e.r]='이메일'});
+    Object.assign(S.checked,keep)}
+  trackFails();
+  const fail=rows.filter(e=>(S.send[e.r]||{}).s==='실패').length,sent=rows.filter(e=>(S.send[e.r]||{}).s==='완료').length;
+  if(sent&&!fail){V2.page='slips';V2.flash=`${sent}명에게 명세서를 보냈어요${sub?' ('+(sub==='알림톡'?'카카오톡':'문자')+' 알림 함께)':''}. 아래 목록에서 확인할 수 있어요.`;try{sessionStorage.setItem('msdd-v2-page','slips')}catch(_){}}
+  else if(fail)V2.flash=`${sent}명 보냄 · ${fail}명 실패했어요. 메일 주소를 고친 뒤 다시 “발송하기”를 누르거나, 명세서관리에서 실패 이유를 볼 수 있어요.`;
+  try{render()}catch(_){};window.scrollTo({top:0})}}
 
 /* ---------- 화면 틀: 왼쪽 메뉴 + 위 제목줄 ---------- */
 function sideHTML(){const fails=batches().reduce((s,b)=>s+b.err,0),a=authGet()||{};
   const mi=(k,label)=>`<button class="mi ${V2.page===k?'on':''}" data-v2nav="${k}" aria-current="${V2.page===k?'page':'false'}">${ICON[k]}<span>${label}</span>${k==='slips'&&fails?`<em class="bd">${fails}</em>`:''}</button>`;
   return `<div class="lg"><i>명</i><div><span>명세똑똑</span><small>급여명세서 자동화 · v2</small></div></div>
    <div class="cap">메뉴</div><nav aria-label="주 메뉴">${mi('monthly','월별관리')}${mi('send','명세서발송')}${mi('slips','명세서관리')}${mi('staff','직원관리')}</nav>
-   <div class="bot"><button class="mi" data-vopen>${ICON.link}<span>기기 연결</span></button><button class="mi" data-v2="tips">${ICON.tip}<span>${typeof TIPS!=='undefined'&&TIPS?'설명 숨기기':'설명 보기'}</span></button><button class="mi" data-v2="logout">${ICON.out}<span>로그아웃</span></button>
+   <div class="bot"><button class="mi" data-v2="tips">${ICON.tip}<span>${typeof TIPS!=='undefined'&&TIPS?'설명 숨기기':'설명 보기'}</span></button><button class="mi" data-v2="logout">${ICON.out}<span>로그아웃</span></button>
    <div class="me"><span class="av">${esc(String(a.u||'J').slice(0,1).toUpperCase())}</span><div><b>${esc(a.u||'')}</b><span>마스터 관리자</span></div></div></div>`}
 function topHTML(){const P=PAGES[V2.page];let right='';
   if(V2.page==='send'){const c=typeof scrNow==='function'?scrNow():'upload',ok=k=>typeof navOk!=='function'||navOk(k);const st=[['upload','급여대장 업로드'],['check','명세서 확인'],['send','발송']],ci=st.findIndex(x=>x[0]===c);
@@ -3782,17 +3871,17 @@ render=function(){if(!authOk()){drawLogin();return}
   if(V2.page==='slips')main.innerHTML=fl+slipsHTML();
   else if(V2.page==='staff')main.innerHTML=fl+staffHTML();
   else if(V2.page==='monthly'){const w=main.querySelector('.ezwide')||main;w.insertAdjacentHTML('afterbegin',fl+monthlyHTML())}
-  else if(fl)main.insertAdjacentHTML('afterbegin',fl);
+  else{v2SendPatch();if(fl)main.insertAdjacentHTML('afterbegin',fl)}
   try{sessionStorage.setItem('msdd-v2-page',V2.page)}catch(_){}
 };
 
 /* ---------- 이벤트 ---------- */
-document.addEventListener('click',ev=>{const n=ev.target.closest('[data-v2nav]');if(n){ev.preventDefault();go(n.dataset.v2nav);return}
+document.addEventListener('click',ev=>{const n=ev.target.closest('[data-v2nav]');if(n){ev.preventDefault();modal(null);go(n.dataset.v2nav);return}
   const s=ev.target.closest('[data-v2step]');if(s&&!s.disabled){if(typeof navTo==='function')navTo(s.dataset.v2step);return}
   const t=ev.target.closest('[data-v2]');if(!t)return;const a=t.dataset.v2;
   if(a==='logout')logout();else if(a==='demo')seedV2();else if(a==='gosend'){go('send');if(typeof navTo==='function')navTo('upload')}
   else if(a==='xlsx')exportPayroll();else if(a==='slipcsv')exportSlips();else if(a==='staffxlsx')exportStaff();
-  else if(a==='batch'){if(!ev.target.closest('button'))openBatch(t.dataset.k)}else if(a==='slipview')slipView(t.dataset.k,t.dataset.i);
+  else if(a==='batch'){if(!ev.target.closest('button'))openBatch(t.dataset.k)}else if(a==='fails')openFails(t.dataset.k);else if(a==='pickm'){V2.m=t.dataset.m;render()}else if(a==='slipview')slipView(t.dataset.k,t.dataset.i);
   else if(a==='close')modal(null);else if(a==='staffnew')staffForm(null);else if(a==='staffedit')staffForm(people().find(p=>p.key===t.dataset.k));
   else if(a==='staffdel')staffDel(t.dataset.k);else if(a==='staffdelok')staffDelOk(t.dataset.k);
   else if(a==='pg'){V2.pg=Math.max(1,V2.pg+(+t.dataset.d));render()}else if(a==='epg'){V2.epg=Math.max(1,V2.epg+(+t.dataset.d));render()}
@@ -3810,24 +3899,27 @@ function drawLogin(){let L=document.getElementById('v2login');
   document.body.classList.add('v2locked');
   if(!L){L=document.createElement('div');L.id='v2login';document.body.appendChild(L)}L.hidden=false;
   if(L.dataset.ready)return;L.dataset.ready='1';
-  L.innerHTML=`<section class="l" aria-hidden="true"><div class="lg"><i>명</i>명세똑똑</div>
-    <div class="hero"><h2>급여대장 한 장으로<br>명세서 발송까지 끝.</h2><p>양식이 제각각인 급여대장을 읽어 표준 항목으로 정리하고,<br>틀린 곳을 찾아 고친 뒤 직원에게 바로 보냅니다.</p>
-    <div class="feat"><div><b>1</b>엑셀·CSV·PDF·사진 급여대장 판독</div><div><b>2</b>4대보험·세금 다시 계산해 오류 표시</div><div><b>3</b>문자·메일로 명세서 발송과 기록 관리</div></div></div>
-    <div class="foot">팀 TAXMON · 변재준, 양유경</div></section>
-   <section class="r"><form id="v2lf" autocomplete="on" novalidate><h1>로그인</h1><p class="sub">명세똑똑 관리자 계정으로 들어가세요.</p>
-    <label>아이디<input type="text" name="u" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
-    <label>비밀번호<span class="pw"><input type="password" name="p" autocomplete="current-password" required><button type="button" data-pw aria-label="비밀번호 보기">보기</button></span></label>
-    <div class="row"><label><input type="checkbox" name="keep"> 로그인 상태 유지 (7일)</label></div>
+  const EYE='<svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',EYEX='<svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5c2 0 3.7.7 5.1 1.7M21.5 12s-3.5 6.5-9.5 6.5c-2 0-3.7-.7-5.1-1.7"/><path d="M4 20 20 4"/></svg>';
+  L.innerHTML=`<header class="hd"><div class="lg"><i aria-hidden="true"></i><b>명세똑똑</b>급여명세서 ERP</div><button type="button" class="su" data-su>사업장 등록 문의</button></header>
+   <div class="bd"><form id="v2lf" autocomplete="on" novalidate><p class="wb">다시 오신 걸 환영해요!</p><h1>로그인</h1>
+    <label>아이디<input type="text" name="u" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="아이디를 입력하세요" required></label>
+    <label>비밀번호<span class="pw"><input type="password" name="p" autocomplete="current-password" placeholder="••••••••••" required><button type="button" data-pw aria-label="비밀번호 보기">${EYEX}</button></span></label>
+    <div class="row"><label><input type="checkbox" name="keep"> 로그인 상태 유지</label><button type="button" class="fg" data-fg>비밀번호를 잊으셨나요?</button></div>
     <button class="go" type="submit">로그인</button><p class="msg" role="alert" id="v2lmsg"></p>
-    <p class="hint">시연용 화면입니다. 실제 개인정보를 넣지 마세요.<br>계정은 팀 담당자에게 받으세요.</p></form></section>`;
-  L.addEventListener('click',ev=>{const b=ev.target.closest('[data-pw]');if(!b)return;const i=L.querySelector('input[name=p]');const sh=i.type==='password';i.type=sh?'text':'password';b.textContent=sh?'숨기기':'보기'});
+    <p class="hint">시연용 화면이에요. 실제 개인정보는 넣지 마세요.</p></form>
+    <section class="art" aria-hidden="true"><h2>급여대장 한 장으로<br>명세서 발송까지</h2><p>엑셀·CSV·PDF·사진 급여대장을 읽어 직원별 명세서를 만들고, 메일로 보내고 기록까지 남겨요.</p>
+     <div class="mini"><b>1</b>급여대장 올리기<span>자동 판독</span></div><div class="mini"><b>2</b>4대보험·세금 다시 계산<span>오류 표시</span></div><div class="mini"><b>3</b>메일 + 문자·카톡 알림 발송<span>기록 관리</span></div></section></div>
+   <div class="lft">팀 TAXMON · 변재준, 양유경</div>`;
+  L.addEventListener('click',ev=>{const msg=document.getElementById('v2lmsg');if(ev.target.closest('[data-su]')){msg.style.color='#40495a';msg.textContent='사업장 계정은 명세똑똑 담당자에게 받을 수 있어요.';return}if(ev.target.closest('[data-fg]')){msg.style.color='#40495a';msg.textContent='비밀번호는 담당자에게 다시 받아 주세요.';return}
+    const b=ev.target.closest('[data-pw]');if(!b)return;const i=L.querySelector('input[name=p]');const sh=i.type==='password';i.type=sh?'text':'password';b.innerHTML=sh?EYE:EYEX;b.setAttribute('aria-label',sh?'비밀번호 숨기기':'비밀번호 보기')});
   L.querySelector('form').addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target,u=f.u.value.trim(),p=f.p.value,msg=document.getElementById('v2lmsg');
-    if(!u||!p){msg.textContent='아이디와 비밀번호를 넣어 주세요.';return}
+    msg.style.color='';if(!u||!p){msg.textContent='아이디와 비밀번호를 넣어 주세요.';return}
     const a=ACC[h53(u)];if(!a||h53(u+':'+p,7)!==a.h){msg.textContent='아이디 또는 비밀번호가 맞지 않아요.';f.p.value='';f.p.focus();return}
-    authSet(u,f.keep.checked);msg.textContent='';f.reset();L.hidden=true;document.body.classList.remove('v2locked');render()});
+    authSet(u,f.keep.checked);msg.textContent='';f.reset();L.hidden=true;document.body.classList.remove('v2locked');go('monthly')});
   setTimeout(()=>{const i=L.querySelector('input[name=u]');if(i)i.focus()},30)}
 
 window.MSV2={go,seed:seedV2,logout,people,batches};
+if(V2.page==='monthly'&&typeof LVIEW!=='undefined'){LVIEW.on=true;if(LVIEW.tab==='sent')LVIEW.tab='all'}
 render();
 })();
 </script>
