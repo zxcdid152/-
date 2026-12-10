@@ -2,7 +2,10 @@
    - 메일: Resend, 문자: 솔라피(SOLAPI). 키는 Vercel 환경변수에만 있고 브라우저로 나가지 않는다.
    - 공개 주소라 아무나 부를 수 있으므로, SEND_ALLOWLIST(쉼표로 구분한 메일·휴대폰 번호)에 있는 받는 사람에게만 보낸다.
      로그인·권한이 붙기 전까지는 이 목록이 유일한 안전장치다. 목록이 비어 있으면 아무에게도 보내지 않는다.
-   - 알림톡은 카카오 채널(pfId)과 승인된 템플릿이 있어야 해서, SOLAPI_PFID·SOLAPI_TEMPLATE_ID가 없으면 거절한다. */
+   - 알림톡은 카카오 채널(pfId)과 승인된 템플릿이 있어야 해서, SOLAPI_PFID·SOLAPI_TEMPLATE_ID가 없으면 거절한다.
+   - [2026-12-10 알림톡] 알림톡 본문은 카카오가 승인한 템플릿 글 그대로여야 한다. 그래서 본문(text)은 보내지 않고 변수만 보낸다.
+     템플릿을 솔라피에서 읽어 와(10분 보관) 승인 상태를 확인하고, 템플릿에 있는 변수만 골라 넘긴다(화면이 더 보내도 괜찮음).
+     카톡을 못 받는 사람은 솔라피가 같은 글을 SOLAPI_SENDER 번호의 문자로 대신 보낸다(대체 발송, 문자 요금). */
 import crypto from 'node:crypto';
 import * as blobLib from '@vercel/blob';
 import { fetch as uFetch, ProxyAgent } from 'undici';
@@ -24,6 +27,12 @@ function smtpErr(e) { const c = (e && (e.code || e.responseCode)) || '', m = Str
   return '메일 발송 실패: ' + m.slice(0, 160); }
 /* 솔라피 문자는 고정 IP에서만 보낼 수 있다. Vercel 무료 요금제는 IP가 바뀌므로, SMS_PROXY_URL(고정 IP 프록시, 예: Fixie)이 있으면 솔라피 요청만 그 프록시로 내보낸다 */
 let agent = null;
+/* 알림톡 템플릿: 변수 이름은 "#{이름}" 꼴로 맞춘다 */
+export const varKey = v => { v = String(v || '').trim(); return /^#\{.*\}$/.test(v) ? v : `#{${v.replace(/^#?\{?|\}?$/g, '')}}`; };
+export const tplVars = t => { const set = new Set(((t && t.variables) || []).map(x => varKey(x && x.name !== undefined ? x.name : x)));
+  for (const m of String((t && t.content) || '').matchAll(/#\{[^}]+\}/g)) set.add(m[0]); return [...set]; };
+export function pickVars(t, given) { const g = {}; for (const [k, v] of Object.entries(given && typeof given === 'object' ? given : {})) g[varKey(k)] = String(v ?? '');
+  const need = tplVars(t), vars = {}, missing = []; for (const k of need) (k in g && g[k] !== '') ? vars[k] = g[k] : missing.push(k); return { vars, missing }; }
 const proxyUrl = env => env.SMS_PROXY_URL || env.FIXIE_URL || "";
 const viaProxy = env => proxyUrl(env) ? (u, o) => uFetch(u, { ...o, dispatcher: agent || (agent = new ProxyAgent(proxyUrl(env))) }) : null;
 
@@ -86,6 +95,15 @@ export function solapiAuth(key, secret, date = new Date().toISOString(), salt = 
 export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a), bump = makeCounter(blobLib), smsFetch = null, fails = makeFails(blobLib), mailer = makeMailer) {
   let tp = null; const transport = () => tp || (tp = mailer(env));
   const sFetch = (...a) => (smsFetch || viaProxy(env) || fetchImpl)(...a);
+  let tpl = null; // { t: 읽은 시각, d: 템플릿 }
+  async function template() {
+    if (tpl && Date.now() - tpl.t < 600000) return tpl.d;
+    const r = await sFetch('https://api.solapi.com/kakao/v2/templates/' + encodeURIComponent(env.SOLAPI_TEMPLATE_ID), { headers: { authorization: solapiAuth(env.SOLAPI_API_KEY, env.SOLAPI_API_SECRET) } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(String(d.errorMessage || d.errorCode || r.status).slice(0, 160));
+    if (d.status === 'APPROVED') tpl = { t: Date.now(), d }; // 승인 전 상태는 보관하지 않음(승인되면 바로 반영)
+    return d;
+  }
   return {
     async GET(req) {
       const c = cfg(env);
@@ -98,6 +116,9 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
           out.smsKey = r.ok ? 'ok' : ('fail ' + r.status + ' ' + (d.errorCode || '') + ' ' + String(d.errorMessage || '').slice(0, 160)); if (r.ok) out.smsBalance = (Number(d.balance) || 0) + (Number(d.point) || 0); } catch (e) { out.smsKey = 'fail ' + e.message; }
         try { const r = await sFetch('https://api.solapi.com/senderid/v1/numbers', { headers: H() }); const t = await r.text();
           out.smsSender = !r.ok ? 'fail ' + r.status + ' ' + t.slice(0, 200).replace(/\d{6,}/g, '…') : r.ok ? (t.replace(/\D/g, ' ').split(/\s+/).includes(norm(env.SOLAPI_SENDER)) || t.includes(norm(env.SOLAPI_SENDER)) ? 'registered' : 'not found') : 'fail ' + r.status; } catch (e) { out.smsSender = 'fail ' + e.message; }
+      }
+      if (c.alimtalk) {
+        try { const t = await template(); out.alimtalkTemplate = t.status || 'unknown'; out.alimtalkVars = tplVars(t); } catch (e) { out.alimtalkTemplate = 'fail ' + e.message; }
       }
       if (c.emailVia === 'smtp') {
         try { await transport().verify(); out.smtp = 'ok'; } catch (e) { out.smtp = 'fail ' + smtpErr(e); }
@@ -206,7 +227,14 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
           else mmsNote = '그림을 올리지 못해 글자로만 보냈어요(' + String(ud.errorMessage || u.status).slice(0, 80) + ')';
         } catch (e) { mmsNote = '그림을 올리지 못해 글자로만 보냈어요'; }
       }
-      if (ch === 'alimtalk') message.kakaoOptions = { pfId: env.SOLAPI_PFID, templateId: env.SOLAPI_TEMPLATE_ID, variables: b.vars && typeof b.vars === 'object' ? b.vars : {} };
+      if (ch === 'alimtalk') {
+        let t; try { t = await template(); } catch (e) { return json(502, { error: '카카오톡 템플릿을 읽지 못했어요: ' + e.message }); }
+        if (t.status !== 'APPROVED') return json(501, { error: `카카오톡 템플릿이 아직 승인되지 않았어요(상태: ${t.status || '알 수 없음'}). 승인 뒤에 보내 주세요` });
+        const { vars, missing } = pickVars(t, b.vars);
+        if (missing.length) return json(400, { error: '카카오톡 템플릿에 넣을 값이 없어요: ' + missing.join(', ') });
+        delete message.text; // 본문은 템플릿 + 변수로 솔라피가 만든다(직접 넣으면 템플릿과 달라 실패)
+        message.kakaoOptions = { pfId: env.SOLAPI_PFID, templateId: env.SOLAPI_TEMPLATE_ID, variables: vars, disableSms: /^(1|true|yes)$/i.test(env.ALIMTALK_NO_SMS || '') };
+      }
       if (at) {
         /* 솔라피 예약: send-many/detail 에 scheduledDate. 결과의 groupId로 취소할 수 있음 */
         const r = await sFetch('https://api.solapi.com/messages/v4/send-many/detail', {
@@ -225,7 +253,7 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || (d.statusCode && !/^(2000|3000|4000)$/.test(String(d.statusCode)))) { const m = String(d.errorMessage || d.statusMessage || r.status);
-        return json(502, { error: /허용 IP|IP/.test(m) && !proxyUrl(env) ? '문자 발송 실패: 솔라피는 고정 IP에서만 문자를 보낼 수 있어요. 운영진이 고정 IP 프록시(SMS_PROXY_URL)를 설정해야 해요' : '문자 발송 실패: ' + m }); }
+        return json(502, { error: /허용 IP|IP/.test(m) && !proxyUrl(env) ? '문자 발송 실패: 솔라피는 고정 IP에서만 문자를 보낼 수 있어요. 운영진이 고정 IP 프록시(SMS_PROXY_URL)를 설정해야 해요' : (ch === 'alimtalk' ? '카카오톡 발송 실패: ' : '문자 발송 실패: ') + m }); }
       return json(200, { ok: true, id: d.messageId || d.groupId || '', mms: message.type === 'MMS', ...(mmsNote ? { note: mmsNote } : {}) });
     }
   };
