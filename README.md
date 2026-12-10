@@ -49,3 +49,9 @@
 - 선택: `SMTP_PORT`(기본 465), `SMTP_SECURE`(기본: 465면 켜짐), `SMTP_FROM`(예: `명세똑똑 <보내는주소@gmail.com>`).
 - Gmail 예: `SMTP_HOST=smtp.gmail.com`, `SMTP_USER=Gmail 주소`, `SMTP_PASS=앱 비밀번호 16자리`(2단계 인증 켠 뒤 Google 계정 → 보안 → 앱 비밀번호). Gmail은 하루 약 500통 한도.
 - SMTP면 도메인 인증 없이 직원 메일로 바로 보낼 수 있다. 명세서 PDF 첨부 그대로. 점검: `/api/send?check=1`의 `smtp`.
+
+## 2026-12-10 카카오톡 알림톡 (솔라피)
+- Vercel 환경변수 `SOLAPI_PFID`(솔라피에 연동한 카카오 채널 ID, PF로 시작)와 `SOLAPI_TEMPLATE_ID`(승인된 템플릿 ID, KA로 시작)를 넣으면 켜진다. 문자 키·발신번호·Fixie 프록시는 문자와 같이 쓴다.
+- 본문은 보내지 않고 변수만 보낸다(알림톡은 승인된 템플릿 글과 같아야 함). 서버가 템플릿을 솔라피에서 읽어 승인(APPROVED)인지 보고, 템플릿에 있는 변수(`#{회사}`·`#{이름}`·`#{귀속월}`·`#{실수령}` 중)만 넘긴다.
+- 카톡을 못 받는 사람은 솔라피가 같은 글을 `SOLAPI_SENDER` 문자로 대신 보낸다. 끄려면 `ALIMTALK_NO_SMS=true`.
+- 점검: `/api/send?check=1`의 `alimtalkTemplate`(승인 상태)·`alimtalkVars`.
