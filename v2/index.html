@@ -3437,6 +3437,7 @@ body.v2 .ez.v2ez{max-width:1080px;padding-bottom:120px}
 .v2subs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
 .v2subs label{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;border:1.5px solid var(--v2line);border-radius:12px;padding:12px 14px;cursor:pointer;background:#fff}
 .v2subs label input{grid-row:1/3;width:18px;height:18px;accent-color:var(--accent)}.v2subs label b{font-size:14px;color:var(--v2ink)}.v2subs label span{font-size:12px;color:var(--v2mut)}
+body.v2 .livesw label>span>br,body.v2 .livesw label>span>span.muted,body.v2 .livesw [data-livecode]+span.muted{display:none}
 .v2when{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0 0;padding:12px 14px;border:1.5px solid #f5c77e;background:#fffaf0;border-radius:12px}.v2when>span.muted{font-weight:700;color:#8a4b00!important}.v2when input{border:1px solid var(--v2line);border-radius:8px;padding:7px 10px;font:inherit}
 .v2subs label.on{border-color:var(--accent);background:var(--accent-soft)}
 @media (max-width:900px){.v2subs{grid-template-columns:1fr}}
@@ -3690,7 +3691,7 @@ function slipsHTML(){const all=batches(),cos=[...new Set(all.map(b=>nCo(b.co)))]
     <tbody>${rows||'<tr><td colspan="10" class="v2empty">찾는 내역이 없어요</td></tr>'}</tbody></table></div>
     <div class="v2pager"><span>전체 ${B.length}건</span><span>${pages>1?`<button class="v2btn sm" data-v2="pg" data-d="-1" ${V2.pg<=1?'disabled':''}>이전</button> ${V2.pg} / ${pages} <button class="v2btn sm" data-v2="pg" data-d="1" ${V2.pg>=pages?'disabled':''}>다음</button>`:''}</span></div></div></div>`}
 function openBatch(k){const b=batches().find(x=>nCo(x.co)+'|'+x.month===k);if(!b)return;
-  modal(`<h3>${esc(b.co)} · ${mL(b.month)} 명세서</h3><p class="v2note">${b.n}명 · 성공 ${b.ok} · 실패 ${b.err}${b.wait?` · 예약 ${b.wait}`:''}. 이름을 누르면 보낸 명세서를 봅니다.${b.wait?`<br><span id="v2resmsg">${(()=>{const W=b.P.filter(p=>p.st.k==='wait'),at=W.map(p=>p.st.x&&p.st.x.sched).filter(Boolean).sort()[0]||'';return `예약 ${W.length}명 · ${esc(String(at).replace('T',' ').slice(0,16))}에 보내요${W.some(p=>p.st.x&&p.st.x.live)?' (발송 서버에 맡겨 두어 이 창을 닫아도 나가요)':' (시연 예약)'}`})()}</span>`:''}</p>
+  modal(`<h3>${esc(b.co)} · ${mL(b.month)} 명세서</h3><p class="v2note">${b.n}명 · 성공 ${b.ok} · 실패 ${b.err}${b.wait?` · 예약 ${b.wait}`:''}. 이름을 누르면 보낸 명세서를 봅니다.${b.wait?`<br><span id="v2resmsg">${(()=>{const W=b.P.filter(p=>p.st.k==='wait'),at=W.map(p=>p.st.x&&p.st.x.sched).filter(Boolean).sort()[0]||'';return `예약 ${W.length}명 · ${esc(String(at).replace('T',' ').slice(0,16))}${W.some(p=>p.st.x&&p.st.x.live)?'':' (시연)'}`})()}</span>`:''}</p>
    <div class="v2scroll" style="margin:14px 0"><table class="v2t"><thead><tr><th>이름</th><th>보낸 방법</th><th>받는 곳</th><th class="n">실수령액</th><th>상태</th><th>보낸 시각</th><th></th></tr></thead><tbody>
    ${b.P.map((p,i)=>`<tr><td><b>${esc(p.label)}</b></td><td>${esc(chName(p.ch))}</td><td>${esc((p.rec&&p.rec.to)||'-')}</td><td class="n">${wn(p.net)}</td><td>${stPill(p.st)}${p.why?`<div class="v2note" style="white-space:normal;max-width:220px">${esc(p.why)}</div>`:''}</td><td>${esc(String((p.rec&&(p.rec.at||p.rec.sched))||(p.fail&&p.fail.at)||'-').slice(0,16).replace('T',' '))}</td>
      <td>${p.rec&&p.rec.html?`<button class="v2link" data-v2="slipview" data-k="${esc(k)}" data-i="${i}">명세서 보기</button>`:''}${p.st.k==='wait'?` <span class="v2note">·</span> <button class="v2link dan" data-v2="rescancel" data-k="${esc(k)}" data-i="${i}">예약 취소</button>`:''}</td></tr>`).join('')}</tbody></table></div>
@@ -3747,7 +3748,6 @@ function staffHTML(){const all=people(),cos=[...new Set(all.map(p=>p.ck))].map(k
     <div class="k"><i class="c5">${ICON.check}</i><div><span>연락처 있음</span><b>${all.length-noContact}명</b><small>명세서를 받을 수 있어요</small></div></div>
     <div class="k"><i class="c2">${ICON.x}</i><div><span>연락처 없음</span><b>${noContact}명</b><small>${noContact?'수정에서 넣어 주세요':'모두 채워짐'}</small></div></div>
    </div>
-   ${weakN?`<div class="v2card" role="note" style="padding:11px 16px;margin-bottom:16px;background:#fff4e5;border-color:#f5c77e;color:#8a4b00;font-weight:600">같은 사업장에 이름이 같은 직원이 있는데 생년월일이나 직원코드가 없어 구분이 안 돼요(${weakN}명). “수정”에서 생년월일이나 직원코드를 넣으면 급여대장·연락처가 사람별로 따로 연결돼요.</div>`:''}
    <div class="v2card"><div class="v2hd"><h2>직원 목록</h2><span class="v2note">줄에 마우스를 올리면 연락처와 최근 급여가 보여요</span><span class="sp"></span>
      <select class="v2in" data-v2in="eco" aria-label="사업장"><option value="">모든 사업장</option>${cos.map(c=>`<option value="${esc(c.k)}" ${c.k===V2.eco?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
      <label class="v2srch"><input class="v2in" data-v2in="eq" placeholder="이름·부서·사업장 검색" value="${esc(V2.eq)}" aria-label="직원 검색"></label>
@@ -3806,7 +3806,7 @@ function seedV2(){try{seedHanbit()}catch(e){console.warn(e)}
       SENT.push({id:'demo'+r.month+j,co:CAFE,month:r.month,file:'시연용 데이터',name:e.name,b6:e.birth||'',p4:String(b.phone||'').slice(-4),ch,to:String(b.email||'').replace(/^(.).*@/,'$1***@'),at:at2,sched:'',status:'보냄',opened:j%2?at2:'',tries:1,html,net:e.net,demo:true});
       if(b.kakao&&b.phone)SENT.push({id:'demok'+r.month+j,co:CAFE,month:r.month,file:'시연용 데이터',name:e.name,b6:e.birth||'',p4:String(b.phone||'').slice(-4),ch:'알림톡',to:maskP(b.phone),at:at2,sched:'',status:'보냄',opened:'',tries:1,html,net:e.net,demo:true})})});
     saveSent();lsp(FAIL_KEY,FAIL)}
-  if(typeof LVIEW!=='undefined')LVIEW.msg='';V2.co=nCo(CAFE);V2.m='';V2.flash='시연용 카페소라결 8~10월 급여, 직원 6명, 보낸 명세서 기록을 넣었어요(모두 가상 데이터).';render()}
+  if(typeof LVIEW!=='undefined')LVIEW.msg='';V2.co=nCo(CAFE);V2.m='';V2.flash='시연 데이터를 넣었어요.';render()}
 
 /* =================== 2) 명세서발송: 메일 기본 + 문자·카톡은 함께 보내는 알림 (멘토 회의 12/10) ===================
    - 명세서는 회사 증빙이라 항상 메일로 보냄(기본). 문자·카톡은 "메일로 보냈으니 확인하세요" 알림만 함께 보냄.
@@ -3828,15 +3828,15 @@ function v2SendList(){if(typeof ezRows!=='function')return '';const rows=ezRows(
        ${st.m&&st.s!=='완료'?`<div class="v2note" style="white-space:normal;max-width:220px">${esc(st.m)}</div>`:''}${sub&&sub.s!=='완료'&&sub.m?`<div class="v2note" style="white-space:normal;max-width:220px">${esc(sub.m)}</div>`:''}</td>
      <td style="text-align:right"><button class="v2link" data-act="ezpv" data-r="${e.r}">미리보기</button> <span class="v2note">·</span> <button class="v2link" data-act="ezpdf" data-r="${e.r}">PDF</button></td></tr>`};
   const noMail=sel.filter(r=>!okMail((S.contacts[r.e.r]||{}).email)).length;
-  return `<div class="v2card v2send"><div class="v2hd"><h2>받는 사람 ${rows.length}명</h2><span class="v2note">명세서는 메일로 보내요. 칸을 눌러 메일·휴대폰을 바로 고칠 수 있어요.</span><span class="sp"></span>${noMail?pill('p-err','메일 주소 확인 '+noMail+'명'):pill('p-ok','메일 주소 모두 있음')}</div>
+  return `<div class="v2card v2send"><div class="v2hd"><h2>받는 사람 ${rows.length}명</h2><span class="sp"></span>${noMail?pill('p-err','메일 주소 확인 '+noMail+'명'):pill('p-ok','메일 주소 모두 있음')}</div>
    <div class="v2scroll"><table class="v2t"><thead><tr><th style="width:34px"><input type="checkbox" data-v2="chkall" ${sel.length===rows.length&&rows.length?'checked':''} aria-label="모두 고르기"></th><th>이름</th><th>메일 (명세서 받는 곳)</th><th>휴대폰 (알림)</th><th>상태</th><th></th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>
    <div class="v2subs" role="radiogroup" aria-label="함께 보낼 알림">${SUBS.map(([k,l,d])=>`<label class="${V2.sub===k?'on':''}"><input type="radio" name="v2sub" value="${k}" ${V2.sub===k?'checked':''}><b>${l}</b><span>${d}</span></label>`).join('')}</div>
-   <div class="v2hd" style="margin:12px 0 0"><button class="v2btn" data-act="ezpdfall" ${sel.length?'':'disabled'}>명세서 전체 PDF 받기 (${sel.length}명)</button><span class="sp"></span><span class="v2note">고른 ${sel.length}명 · 아래 “발송하기”를 누르면 보내요</span></div></div>`}
+   <div class="v2hd" style="margin:12px 0 0"><button class="v2btn" data-act="ezpdfall" ${sel.length?'':'disabled'}>명세서 전체 PDF 받기 (${sel.length}명)</button><span class="sp"></span><span class="v2note">고른 ${sel.length}명</span></div></div>`}
 function v2SendPatch(){if(V2.page!=='send'||typeof scrNow!=='function'||scrNow()!=='send')return;const main=document.getElementById('main');
   const L=main.querySelector('.ez .ezlist');if(!L)return;const bulk=main.querySelector('.ez .bulk');
   const box=document.createElement('div');box.innerHTML=v2SendList();const card=box.firstElementChild;L.replaceWith(card);if(bulk)bulk.remove();
   /* 예약 시각 칸을 받는 사람 카드 안, 발송 버튼 바로 위로 */
-  const wa=main.querySelector('.ez .whenat');if(wa){wa.classList.add('v2when');wa.insertAdjacentHTML('beforeend','<span class="v2note">이 시각에 메일'+(V2.sub?'과 '+(V2.sub==='알림톡'?'카카오톡':'문자')+' 알림':'')+'이 나가요. 실제로 보내기가 켜져 있으면 발송 서버가 예약을 들고 있어 창을 닫아도 나가요.</span>');card.appendChild(wa)}
+  const wa=main.querySelector('.ez .whenat');if(wa){wa.classList.add('v2when');card.appendChild(wa)}
   main.querySelector('.ez').classList.add('v2ez')}
 /* 휴대폰 칸: 숫자와 - 만 */
 document.addEventListener('input',ev=>{const t=ev.target;if(t&&t.matches&&t.matches('.v2ct[data-ct="phone"]')){const v=t.value.replace(/[^\d-]/g,'').slice(0,13);if(v!==t.value)t.value=v}},true);
@@ -3861,8 +3861,8 @@ if(typeof doSend==='function'){const _ds=doSend;doSend=async function(){
     Object.assign(S.checked,keep)}
   trackFails();
   const fail=rows.filter(e=>(S.send[e.r]||{}).s==='실패').length,sent=rows.filter(e=>(S.send[e.r]||{}).s==='완료').length;
-  if(sent&&!fail){V2.page='slips';V2.flash=`${sent}명에게 명세서를 보냈어요${sub?' ('+(sub==='알림톡'?'카카오톡':'문자')+' 알림 함께)':''}. 아래 목록에서 확인할 수 있어요.`;try{sessionStorage.setItem('msdd-v2-page','slips')}catch(_){}}
-  else if(fail)V2.flash=`${sent}명 보냄 · ${fail}명 실패했어요. 메일 주소를 고친 뒤 다시 “발송하기”를 누르거나, 명세서관리에서 실패 이유를 볼 수 있어요.`;
+  if(sent&&!fail){V2.page='slips';V2.flash=`${sent}명에게 보냈어요.`;try{sessionStorage.setItem('msdd-v2-page','slips')}catch(_){}}
+  else if(fail)V2.flash=`${sent}명 보냄 · ${fail}명 실패`;
   try{render()}catch(_){};window.scrollTo({top:0})}}
 
 /* ---------- 동명이인: 급여대장의 사번 = 직원관리의 직원코드로도 연결 ---------- */
@@ -3896,11 +3896,11 @@ if(typeof ezSendGo==='function'){const _eg=ezSendGo;ezSendGo=async function(){
   if(t>Date.now()+30*864e5)return stop('예약은 30일 안쪽으로만 할 수 있어요.');
   rows.forEach(e=>{S.chan[e.r]='이메일'});V2.warn='';
   if(!live){await _eg.apply(this,arguments);const n=rows.filter(e=>(S.send[e.r]||{}).s==='예약').length;trackFails();
-    if(n){V2.page='slips';try{sessionStorage.setItem('msdd-v2-page','slips')}catch(_){};V2.flash=`${n}명을 ${atTxt(t)}에 보내도록 예약했어요. 지금은 시연 모드라 실제로는 나가지 않아요. 실제로 예약하려면 발송 화면의 “실제로 보내기”를 켜 주세요.`}
+    if(n){V2.page='slips';try{sessionStorage.setItem('msdd-v2-page','slips')}catch(_){};V2.flash=`${n}명 예약했어요 (${atTxt(t)}, 시연).`}
     render();window.scrollTo({top:0});return}
   if(!c.schedEmail)return stop('메일 예약은 발송 서버에 Resend 설정이 있어야 해요. 지금은 “발송하기”로 바로 보내 주세요.');
   const sub=V2.sub;
-  if(!confirm(`${rows.length}명에게 ${atTxt(t)}에 실제로 메일을 보내도록 예약합니다${sub?` (${sub==='알림톡'?'카카오톡':'문자'} 알림도 같은 시각)`:''}. 받는 주소가 맞는지 확인하셨나요?`))return;
+  if(!confirm(`${rows.length}명에게 ${atTxt(t)}에 메일을 예약할까요?`))return;
   const iso=new Date(t).toISOString(),at=EZ.at;S.sending=true;S.v2sub=S.v2sub||{};
   try{
     for(const e of rows){delete S.v2sub[e.r];const tm=new Date().toLocaleTimeString('ko-KR',{hour12:false});
@@ -3923,8 +3923,8 @@ if(typeof ezSendGo==='function'){const _eg=ezSendGo;ezSendGo=async function(){
   }finally{S.sending=false}
   trackFails();
   const ok=rows.filter(e=>(S.send[e.r]||{}).s==='예약').length,bad=rows.length-ok;
-  if(ok&&!bad){V2.page='slips';try{sessionStorage.setItem('msdd-v2-page','slips')}catch(_){};V2.flash=`${ok}명에게 ${atTxt(t)}에 메일이 나가도록 예약했어요${sub?` (${sub==='알림톡'?'카카오톡':'문자'} 알림 함께)`:''}. ${c.schedVia==='smtp-queue'?'예약 메일은 서버에 맡겨 두었다가 Gmail로 보내요. 그 시각에 이 화면이 열려 있으면 바로, 닫혀 있으면 늦어도 30분 안에 나가요.':'발송 서버가 예약을 들고 있어 이 창을 닫아도 나가요.'} 명세서관리에서 예약을 취소할 수 있어요.`}
-  else V2.flash=`${ok}명 예약 · ${bad}명은 예약하지 못했어요. 이유를 보고 고친 뒤 다시 “예약 확정”을 눌러 주세요.`;
+  if(ok&&!bad){V2.page='slips';try{sessionStorage.setItem('msdd-v2-page','slips')}catch(_){};V2.flash=`${ok}명 예약했어요 (${atTxt(t)}).`}
+  else V2.flash=`${ok}명 예약 · ${bad}명 실패`;
   try{render()}catch(_){};window.scrollTo({top:0})}}
 /* Gmail 예약(서버 보관함): 예약 시각이 지나면 화면이 /api/sched 를 불러 바로 보내게 하고, 결과(보냄·실패)를 받아 기록을 고친다.
    화면이 닫혀 있어도 Vercel 스케줄이 15분마다 같은 일을 한다. */
