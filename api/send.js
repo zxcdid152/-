@@ -40,7 +40,9 @@ const cfg = env => ({
   allowlist: allow(env).size,
   code: !!env.SEND_CODE,              // 대회 코드가 있으면, 코드를 넣은 사람은 허용 목록 밖에도 보낼 수 있음
   emailDomain: !!env.RESEND_FROM || smtpOn(env),     // Resend는 RESEND_FROM이 없으면 가입 메일로만 배달됨. SMTP는 아무 주소로나 보냄
-  dailyMax: dailyMax(env)
+  dailyMax: dailyMax(env),
+  schedEmail: !!env.RESEND_API_KEY,   // 예약 메일은 Resend가 그 시각에 보냄(SMTP는 예약 기능이 없음)
+  schedSms: !!(env.SOLAPI_API_KEY && env.SOLAPI_API_SECRET && env.SOLAPI_SENDER)
 });
 const dailyMax = env => Math.max(1, parseInt(env.SEND_DAILY_MAX || '300', 10) || 300);
 /* 문자 길이: 장문 문자(LMS)는 2,000바이트(한글 2바이트)까지 */
@@ -108,6 +110,30 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
     },
     async POST(req) {
       let b; try { b = await req.json(); } catch (_) { return json(400, { error: '요청 형식 오류' }); }
+      /* [2026-12-10 v2] 예약 취소: 예약 때 받은 id로 Resend·솔라피에 취소 요청 */
+      if (b && b.cancel) {
+        const id = String(b.id || '').trim(), cch = b.ch;
+        if (!/^[\w-]{6,80}$/.test(id)) return json(400, { error: '예약 번호가 없어요' });
+        const now0 = Date.now(); if (now0 - win.t > 60000) win = { t: now0, n: 0 }; if (++win.n > LIMIT) return json(429, { error: '잠시 뒤 다시 해 주세요' });
+        if (cch === 'email') {
+          if (!env.RESEND_API_KEY) return json(501, { error: '메일 예약 설정이 없어요' });
+          const r = await fetchImpl(`https://api.resend.com/emails/${encodeURIComponent(id)}/cancel`, { method: 'POST', headers: { authorization: `Bearer ${env.RESEND_API_KEY}` } });
+          const d = await r.json().catch(() => ({}));
+          return r.ok ? json(200, { ok: true }) : json(502, { error: '예약 취소 실패: ' + String(d.message || r.status).slice(0, 120) });
+        }
+        if (!cfg(env).sms) return json(501, { error: '문자 설정이 없어요' });
+        const r = await sFetch(`https://api.solapi.com/messages/v4/groups/${encodeURIComponent(id)}/schedule`, { method: 'DELETE', headers: { authorization: solapiAuth(env.SOLAPI_API_KEY, env.SOLAPI_API_SECRET) } });
+        const d = await r.json().catch(() => ({}));
+        return r.ok ? json(200, { ok: true }) : json(502, { error: '예약 취소 실패: ' + String(d.errorMessage || r.status).slice(0, 120) });
+      }
+      /* [2026-12-10 v2] 예약 발송: at(ISO 시각)이 있으면 그 시각에 보내도록 Resend(scheduled_at)·솔라피(scheduledDate)에 맡긴다.
+         서버가 따로 기다리지 않으므로 브라우저를 닫아도 예약 시각에 나간다. */
+      let at = '';
+      if (b && b.at) { const t = Date.parse(b.at);
+        if (!Number.isFinite(t)) return json(400, { error: '예약 시각 형식이 잘못됐어요' });
+        if (t < Date.now() + 60000) return json(400, { error: '예약 시각은 지금부터 1분 뒤 이후로 정해 주세요' });
+        if (t > Date.now() + (b.ch === 'email' ? 30 : 180) * 864e5) return json(400, { error: b.ch === 'email' ? '메일 예약은 30일 안쪽으로만 할 수 있어요' : '문자 예약은 6개월 안쪽으로만 할 수 있어요' });
+        at = new Date(t).toISOString(); }
       const ch = b && b.ch, to = norm(b && b.to), text = String((b && b.text) || ''), subject = String((b && b.subject) || '').slice(0, 120), html = String((b && b.html) || '');
       if (!['email', 'sms', 'alimtalk'].includes(ch)) return json(400, { error: '보내는 방법이 잘못됐어요' });
       if (!to) return json(400, { error: '받는 사람이 없어요' });
@@ -142,7 +168,8 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
       if (ch !== 'email' && !c.sms) return json(501, { error: '문자 키(SOLAPI_API_KEY·SOLAPI_API_SECRET·SOLAPI_SENDER)가 없어요' });
       if (ch === 'alimtalk' && !c.alimtalk) return json(501, { error: '알림톡은 카카오 채널과 승인된 템플릿(SOLAPI_PFID·SOLAPI_TEMPLATE_ID)이 있어야 해요. 지금은 문자로 보내 주세요' });
       if (!al.has(to)) { const k = await bump(env); if (!k.ok) return json(429, { error: `오늘 보낼 수 있는 ${dailyMax(env)}건을 다 썼어요. 내일 다시 보내 주세요` }); }
-      if (ch === 'email' && c.emailVia === 'smtp') {
+      if (ch === 'email' && at && !env.RESEND_API_KEY) return json(501, { error: 'SMTP 메일은 예약 발송을 할 수 없어요. 지금 보내거나, 운영진이 RESEND_API_KEY를 넣어야 해요' });
+      if (ch === 'email' && c.emailVia === 'smtp' && !at) {
         const filename = String((b && b.filename) || '급여명세서.pdf').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80);
         try {
           const info = await transport().sendMail({ from: smtpFrom(env), to, subject: subject || '급여명세서', text, ...(html ? { html } : {}),
@@ -153,15 +180,18 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
       }
       if (ch === 'email') {
         if (!c.email) return json(501, { error: '메일 설정(SMTP_HOST·SMTP_USER·SMTP_PASS 또는 RESEND_API_KEY)이 없어요' });
-        const r = await fetchImpl('https://api.resend.com/emails', {
+        const att = pdf ? { attachments: [{ filename: String((b && b.filename) || '급여명세서.pdf').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80), content: pdf }] } : {};
+        const go = a => fetchImpl('https://api.resend.com/emails', {
           method: 'POST', headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ from: env.RESEND_FROM || '명세똑똑 <onboarding@resend.dev>', to: [to], subject: subject || '급여명세서', text, ...(html ? { html } : {}),
-            ...(pdf ? { attachments: [{ filename: String((b && b.filename) || '급여명세서.pdf').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80), content: pdf }] } : {}) })
+          body: JSON.stringify({ from: env.RESEND_FROM || '명세똑똑 <onboarding@resend.dev>', to: [to], subject: subject || '급여명세서', text, ...(html ? { html } : {}), ...a,
+            ...(at ? { scheduled_at: at } : {}) })
         });
-        const d = await r.json().catch(() => ({}));
+        let r = await go(att), d = await r.json().catch(() => ({})), attNote = '';
+        /* 예약 메일에 첨부가 안 된다는 응답이면 첨부 없이 다시 예약(본문에 명세서가 들어 있음) */
+        if (!r.ok && at && pdf && /attach/i.test(String(d.message || ''))) { r = await go({}); d = await r.json().catch(() => ({})); attNote = '예약 메일은 PDF 첨부 없이 본문으로 보내요'; }
         if (!r.ok) { const m = String(d.message || d.name || r.status);
           return json(502, { error: /testing emails|own email|verify a domain/i.test(m) ? '메일 발송 실패: 메일 도메인 인증 전이라 등록된 메일로만 보낼 수 있어요. 문자로 보내 주세요' : '메일 발송 실패: ' + m }); }
-        return json(200, { ok: true, id: d.id || '' });
+        return json(200, { ok: true, id: d.id || '', via: 'resend', ...(at ? { scheduled: at } : {}), ...(attNote ? { note: attNote } : {}) });
       }
       const message = { to, from: norm(env.SOLAPI_SENDER), text: cutBytes(text, 1990), ...(subject && ch === 'sms' ? { subject: cutBytes(subject, 40) } : {}) };
       let mmsNote = '';
@@ -177,6 +207,18 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
         } catch (e) { mmsNote = '그림을 올리지 못해 글자로만 보냈어요'; }
       }
       if (ch === 'alimtalk') message.kakaoOptions = { pfId: env.SOLAPI_PFID, templateId: env.SOLAPI_TEMPLATE_ID, variables: b.vars && typeof b.vars === 'object' ? b.vars : {} };
+      if (at) {
+        /* 솔라피 예약: send-many/detail 에 scheduledDate. 결과의 groupId로 취소할 수 있음 */
+        const r = await sFetch('https://api.solapi.com/messages/v4/send-many/detail', {
+          method: 'POST', headers: { authorization: solapiAuth(env.SOLAPI_API_KEY, env.SOLAPI_API_SECRET), 'content-type': 'application/json' },
+          body: JSON.stringify({ messages: [message], scheduledDate: at })
+        });
+        const d = await r.json().catch(() => ({})), fl = (d && d.failedMessageList) || [];
+        if (!r.ok || fl.length) { const m = String((fl[0] && (fl[0].statusMessage || fl[0].statusCode)) || d.errorMessage || d.statusMessage || r.status);
+          return json(502, { error: /허용 IP|IP/.test(m) && !proxyUrl(env) ? '문자 예약 실패: 솔라피는 고정 IP에서만 문자를 보낼 수 있어요' : '문자 예약 실패: ' + m }); }
+        const gid = (d.groupInfo && (d.groupInfo.groupId || d.groupInfo._id)) || d.groupId || '';
+        return json(200, { ok: true, id: gid, scheduled: at, mms: message.type === 'MMS', ...(mmsNote ? { note: mmsNote } : {}) });
+      }
       const r = await sFetch('https://api.solapi.com/messages/v4/send', {
         method: 'POST', headers: { authorization: solapiAuth(env.SOLAPI_API_KEY, env.SOLAPI_API_SECRET), 'content-type': 'application/json' },
         body: JSON.stringify({ message })
