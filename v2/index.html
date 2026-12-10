@@ -3905,7 +3905,7 @@ function drawLogin(){let L=document.getElementById('v2login');
   if(L.dataset.ready)return;L.dataset.ready='1';
   const EYE='<svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',EYEX='<svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5c2 0 3.7.7 5.1 1.7M21.5 12s-3.5 6.5-9.5 6.5c-2 0-3.7-.7-5.1-1.7"/><path d="M4 20 20 4"/></svg>';
   L.innerHTML=`<header class="hd"><div class="lg"><span class="jb" role="img" aria-label="jober">${JOBER}</span>명세똑똑 · 급여명세서</div><button type="button" class="su" data-su>사업장 등록 문의</button></header>
-   <div class="bd"><form id="v2lf" autocomplete="on" novalidate><p class="wb">다시 오신 걸 환영해요!</p><h1>로그인</h1>
+   <div class="bd"><form id="v2lf" autocomplete="on" novalidate><h1>로그인</h1>
     <label>아이디<input type="text" name="u" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="아이디를 입력하세요" required></label>
     <label>비밀번호<span class="pw"><input type="password" name="p" autocomplete="current-password" placeholder="••••••••••" required><button type="button" data-pw aria-label="비밀번호 보기">${EYEX}</button></span></label>
     <div class="row"><label><input type="checkbox" name="keep"> 로그인 상태 유지</label><button type="button" class="fg" data-fg>비밀번호를 잊으셨나요?</button></div>
