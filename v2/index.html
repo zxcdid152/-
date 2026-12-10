@@ -3351,10 +3351,12 @@ body.v2 #main{padding:20px 32px 0}
 body.v2 #cbbtn{top:14px!important;right:20px!important}
 body.v2 .ezwide{max-width:none}
 body.v2 .cbtop{background:var(--accent)}
+body.v2 .homebg{mix-blend-mode:multiply}
 body.v2 .btn.pri{background:var(--v2grad);border-color:transparent;color:#fff}body.v2 .btn.pri:disabled{background:#a9bfe0}
 body.v2 .ezwide>.v2pg{margin-bottom:14px}
 #v2side{position:fixed;left:0;top:0;bottom:0;width:var(--v2side);background:#fff;border-right:1px solid var(--v2line);display:flex;flex-direction:column;z-index:50;padding:18px 14px}
-#v2side .lg{display:flex;align-items:center;gap:10px;padding:4px 10px 22px;font-weight:800;font-size:19px;color:var(--v2ink);letter-spacing:-.02em}
+#v2side .lg{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:6px 12px 24px;color:#111}
+#v2side .lg .jb svg,#v2login .lg .jb svg{display:block;height:26px;width:auto}#v2side .lg small{font-size:11.5px;color:var(--v2mut);font-weight:500}
 #v2side .lg i{width:34px;height:34px;border-radius:10px;background:var(--v2grad);display:grid;place-items:center;color:#fff;font-style:normal;font-size:15px}
 #v2side .lg small{display:block;font-size:11px;font-weight:500;color:var(--v2mut);letter-spacing:0}
 #v2side .cap{font-size:11px;font-weight:600;color:#9aa1b0;padding:0 12px 8px;letter-spacing:.06em}
@@ -3465,7 +3467,7 @@ body.v2 .ez.v2ez{max-width:1080px;padding-bottom:120px}
 #v2login{position:fixed;inset:0;z-index:200;background:#fff;font-family:'Pretendard Variable',Pretendard,var(--font);overflow:auto}
 #v2login[hidden]{display:none}
 #v2login .hd{display:flex;align-items:center;justify-content:space-between;max-width:1120px;margin:0 auto;padding:36px 48px 0}
-#v2login .lg{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:#40495a}
+#v2login .lg{display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-size:12px;color:#5c6577}#v2login .lg .jb{color:#111}#v2login .lg .jb svg{height:30px}
 #v2login .lg i{width:30px;height:30px;border-radius:50%;background:conic-gradient(#e03131 0 50%,#2f6fd6 50% 100%);display:block}
 #v2login .lg b{font-size:13px;color:#2f6fd6;font-weight:800;letter-spacing:-.01em}
 #v2login .su{all:unset;cursor:pointer;font-size:13.5px;color:#2f5fc4;border:1px solid #2f5fc4;border-radius:8px;padding:9px 18px}
@@ -3505,6 +3507,7 @@ body.v2locked{overflow:hidden}body.v2locked #cbbtn,body.v2locked #cbp{display:no
 /* ---------- 로그인: 화면 잠금용 마스터 계정. 비밀번호는 원문을 두지 않고 해시만 비교 ---------- */
 const h53=(s,seed=0)=>{let a=0xdeadbeef^seed,b=0x41c6ce57^seed;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}
   a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return (4294967296*(2097151&b)+(a>>>0)).toString(36)};
+const JOBER='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 918 304"><path fill="currentColor" fill-rule="evenodd" d="M3.3 303.0C-0.1 301.6 -0.6 297.7 2.0 293.3C3.2 291.2 4.9 287.2 5.7 284.5C6.5 281.8 8.4 277.1 9.8 274.1C14.4 264.3 16.2 229.4 15.9 153.0C15.7 81.7 14.7 86.7 27.9 94.7C39.3 101.6 43.0 102.9 54.7 104.2C70.4 105.9 84.3 103.8 95.6 98.2C100.0 96.0 105.2 93.7 107.3 93.2C114.3 91.3 114.0 88.4 114.0 150.8C114.0 223.0 112.9 233.1 103.0 253.5C93.9 272.4 76.2 288.5 57.2 295.1C42.5 300.2 8.6 305.2 3.3 303.0ZM202.5 241.0C169.4 232.3 157.2 224.4 142.5 201.9C132.4 186.6 128.6 172.8 128.6 152.0C128.6 126.4 136.3 106.4 153.5 87.2C160.5 79.4 182.8 66.4 193.3 64.1C227.7 56.4 240.3 56.4 274.7 64.1C285.2 66.4 307.5 79.4 314.5 87.2C331.7 106.4 339.3 126.2 339.3 152.0C339.3 173.0 335.5 186.7 325.5 202.0C310.7 224.5 298.4 232.4 265.0 241.0C248.1 245.4 219.2 245.4 202.5 241.0ZM474.5 241.5C470.6 240.1 464.4 236.8 460.7 234.2C448.0 225.4 446.6 225.1 445.5 231.4C444.1 238.4 446.0 238.2 397.9 238.2C360.8 238.2 354.5 238.0 353.2 236.7C351.9 235.3 351.7 221.8 351.8 123.5C351.9 -0.6 351.4 7.9 358.7 6.7C363.7 5.8 432.3 5.8 437.3 6.7C444.1 7.8 444.2 8.1 444.4 42.3C444.5 74.3 444.7 76.0 449.1 76.0C450.1 76.0 453.6 73.6 456.9 70.7C465.4 63.1 482.8 57.5 495.4 58.2C517.1 59.6 542.5 73.4 552.9 89.4C562.6 104.3 565.8 113.2 567.5 129.0C569.6 149.7 569.5 155.8 566.0 185.1C564.7 196.0 559.8 205.8 550.1 216.7C535.5 233.3 527.9 238.1 511.3 241.1C492.9 244.4 482.8 244.5 474.5 241.5ZM650.0 241.3C645.9 240.0 638.0 237.2 632.5 235.2L622.5 231.5L609.9 219.0C596.3 205.5 593.9 201.8 587.6 185.0C580.3 165.7 580.5 141.2 588.3 121.0C596.5 99.6 597.9 97.3 610.3 85.4C623.5 72.6 631.0 68.2 649.3 62.6C665.2 57.8 673.8 57.1 686.6 59.8C692.0 60.9 698.5 62.1 701.0 62.5C715.4 64.5 738.5 77.5 742.4 85.7C743.3 87.7 747.0 93.8 750.6 99.2C757.2 109.2 757.2 109.2 761.4 129.0C765.2 146.7 768.8 145.4 712.9 145.8L666.9 146.1L665.8 148.5C663.6 153.4 673.2 165.0 685.0 171.4C700.3 179.7 734.1 180.1 754.8 172.3C758.7 170.8 759.3 170.8 760.7 172.3C762.1 173.7 762.0 174.9 759.4 186.2C756.6 198.1 756.3 198.9 748.7 210.1C737.0 227.5 722.8 238.3 709.3 240.1C705.6 240.6 697.3 241.7 690.9 242.5C673.4 244.8 659.2 244.4 650.0 241.3ZM819.9 238.0C789.3 237.6 781.0 237.2 779.7 236.1C778.1 234.9 778.0 227.8 778.0 152.3C778.0 100.4 778.4 69.2 779.0 68.0C780.9 64.4 785.2 64.0 821.5 64.0C863.8 64.0 861.1 63.2 862.1 75.9C863.0 88.8 866.6 90.5 870.4 79.9C872.5 74.0 878.6 67.5 884.0 65.2C888.7 63.3 908.5 61.7 912.6 63.1C917.8 64.7 918.0 66.3 918.0 100.5L918.0 131.9L915.4 133.9C913.0 135.8 911.4 136.0 900.3 136.0C892.2 136.0 886.8 136.5 884.7 137.3C881.1 138.9 874.4 145.8 873.0 149.6C872.4 151.0 871.9 169.0 871.9 190.8C871.8 212.1 871.5 230.9 871.1 232.5C870.4 235.9 865.2 239.1 861.0 238.8C859.6 238.6 841.1 238.3 819.9 238.0ZM240.6 209.4C246.3 203.2 246.5 201.0 246.5 151.5C246.4 102.4 245.8 96.4 240.6 91.1C237.3 87.8 230.7 87.8 227.4 91.1C222.1 96.4 221.6 102.3 221.6 152.0C221.5 200.8 221.6 202.0 226.7 208.8C231.3 214.9 235.5 215.1 240.6 209.4ZM463.6 182.5C468.1 179.0 469.8 175.6 473.2 162.5C476.7 148.9 476.7 150.0 472.4 136.1C469.3 126.1 468.2 124.0 464.5 120.3C449.9 105.7 434.8 129.6 439.2 160.4C442.4 182.6 452.0 191.3 463.6 182.5ZM692.7 119.8C695.2 117.8 694.0 101.4 691.0 96.5C686.4 89.1 677.3 86.6 672.5 91.4C669.8 94.1 665.0 108.4 665.0 113.9C665.0 118.1 667.0 120.5 671.0 121.3C675.5 122.3 691.1 121.2 692.7 119.8ZM48.0 87.7C32.3 83.2 17.5 67.0 15.0 51.7C11.2 27.8 26.8 8.8 55.7 1.9C66.3 -0.7 71.9 0.0 86.6 5.7C106.5 13.3 119.2 34.1 115.0 52.2C111.6 66.5 101.6 78.3 85.6 86.7C81.5 88.9 54.7 89.6 48.0 87.7Z"/></svg>'.replace('<svg ','<svg aria-hidden="true" ');
 const ACC={[h53('jober')]:{h:'28bzte2k1il',name:'jober',role:'마스터 관리자'}};
 const AK='msdd-v2-auth';
 const authGet=()=>{try{return JSON.parse(sessionStorage.getItem(AK)||localStorage.getItem(AK)||'null')}catch(_){return null}};
@@ -3845,9 +3848,9 @@ if(typeof doSend==='function'){const _ds=doSend;doSend=async function(){
 /* ---------- 화면 틀: 왼쪽 메뉴 + 위 제목줄 ---------- */
 function sideHTML(){const fails=batches().reduce((s,b)=>s+b.err,0),a=authGet()||{};
   const mi=(k,label)=>`<button class="mi ${V2.page===k?'on':''}" data-v2nav="${k}" aria-current="${V2.page===k?'page':'false'}">${ICON[k]}<span>${label}</span>${k==='slips'&&fails?`<em class="bd">${fails}</em>`:''}</button>`;
-  return `<div class="lg"><i>명</i><div><span>명세똑똑</span><small>급여명세서 자동화 · v2</small></div></div>
+  return `<div class="lg"><span class="jb" role="img" aria-label="jober">${JOBER}</span><small>명세똑똑 · 급여명세서</small></div>
    <div class="cap">메뉴</div><nav aria-label="주 메뉴">${mi('monthly','월별관리')}${mi('send','명세서발송')}${mi('slips','명세서관리')}${mi('staff','직원관리')}</nav>
-   <div class="bot"><button class="mi" data-v2="tips">${ICON.tip}<span>${typeof TIPS!=='undefined'&&TIPS?'설명 숨기기':'설명 보기'}</span></button><button class="mi" data-v2="logout">${ICON.out}<span>로그아웃</span></button>
+   <div class="bot"><button class="mi" data-v2="logout">${ICON.out}<span>로그아웃</span></button>
    <div class="me"><span class="av">${esc(String(a.u||'J').slice(0,1).toUpperCase())}</span><div><b>${esc(a.u||'')}</b><span>마스터 관리자</span></div></div></div>`}
 function topHTML(){const P=PAGES[V2.page];let right='';
   if(V2.page==='send'){const c=typeof scrNow==='function'?scrNow():'upload',ok=k=>typeof navOk!=='function'||navOk(k);const st=[['upload','급여대장 업로드'],['check','명세서 확인'],['send','발송']],ci=st.findIndex(x=>x[0]===c);
@@ -3865,6 +3868,7 @@ const _r=render;
 render=function(){if(!authOk()){drawLogin();return}
   syncPage();Object.keys(POP).forEach(k=>delete POP[k]);
   _r.apply(this,arguments);
+  {const sc=V2.page==='send'&&typeof scrNow==='function'?scrNow():'';if(sc==='upload'&&V2.lastScr!=='upload'){const de=document.documentElement;de.classList.remove('hbdone');const im=document.querySelector('#main .homebg');if(im){im.style.animation='none';void im.offsetWidth;im.style.animation=''}clearTimeout(V2.hbT);V2.hbT=setTimeout(()=>de.classList.add('hbdone'),3000)}V2.lastScr=sc}
   let sd=document.getElementById('v2side');if(!sd){sd=document.createElement('aside');sd.id='v2side';document.body.appendChild(sd)}sd.innerHTML=sideHTML();
   let tp=document.getElementById('v2top');const wr=document.querySelector('.wrap');if(!tp){tp=document.createElement('div');tp.id='v2top';wr.insertBefore(tp,wr.firstChild)}tp.innerHTML=topHTML();
   const main=document.getElementById('main'),fl=V2.flash?`<div class="v2card" style="padding:11px 16px;margin-bottom:16px;background:#ebfbee;border-color:#b2f2bb;color:#2b8a3e;font-weight:600" role="status">${esc(V2.flash)}</div>`:'';
@@ -3900,7 +3904,7 @@ function drawLogin(){let L=document.getElementById('v2login');
   if(!L){L=document.createElement('div');L.id='v2login';document.body.appendChild(L)}L.hidden=false;
   if(L.dataset.ready)return;L.dataset.ready='1';
   const EYE='<svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',EYEX='<svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5c2 0 3.7.7 5.1 1.7M21.5 12s-3.5 6.5-9.5 6.5c-2 0-3.7-.7-5.1-1.7"/><path d="M4 20 20 4"/></svg>';
-  L.innerHTML=`<header class="hd"><div class="lg"><i aria-hidden="true"></i><b>명세똑똑</b>급여명세서 ERP</div><button type="button" class="su" data-su>사업장 등록 문의</button></header>
+  L.innerHTML=`<header class="hd"><div class="lg"><span class="jb" role="img" aria-label="jober">${JOBER}</span>명세똑똑 · 급여명세서</div><button type="button" class="su" data-su>사업장 등록 문의</button></header>
    <div class="bd"><form id="v2lf" autocomplete="on" novalidate><p class="wb">다시 오신 걸 환영해요!</p><h1>로그인</h1>
     <label>아이디<input type="text" name="u" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="아이디를 입력하세요" required></label>
     <label>비밀번호<span class="pw"><input type="password" name="p" autocomplete="current-password" placeholder="••••••••••" required><button type="button" data-pw aria-label="비밀번호 보기">${EYEX}</button></span></label>
