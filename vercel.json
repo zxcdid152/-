@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "payslip-due-mail": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/sched",
+      "requestMethod": "GET"
+    }
+  }
+}
