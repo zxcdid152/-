@@ -6,6 +6,22 @@
 import crypto from 'node:crypto';
 import * as blobLib from '@vercel/blob';
 import { fetch as uFetch, ProxyAgent } from 'undici';
+import nodemailer from 'nodemailer';
+/* [2026-12-10 유경 v2] 메일은 SMTP(예: Gmail 앱 비밀번호)가 설정돼 있으면 SMTP로 보낸다. 없으면 예전처럼 Resend.
+   SMTP_HOST·SMTP_USER·SMTP_PASS(필수), SMTP_PORT(기본 465), SMTP_SECURE(기본: 465면 true), SMTP_FROM(선택, 예: "명세똑똑 <me@gmail.com>")
+   Vercel 함수는 25번 포트로 못 나가므로 465(SSL) 또는 587(STARTTLS)을 쓴다. */
+const smtpOn = env => !!(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
+const smtpPort = env => parseInt(env.SMTP_PORT || '465', 10) || 465;
+export const makeMailer = env => nodemailer.createTransport({
+  host: env.SMTP_HOST, port: smtpPort(env), secure: env.SMTP_SECURE ? /^(1|true|yes)$/i.test(env.SMTP_SECURE) : smtpPort(env) === 465,
+  auth: { user: env.SMTP_USER, pass: env.SMTP_PASS }, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000
+});
+const smtpFrom = env => env.SMTP_FROM || `명세똑똑 <${env.SMTP_USER}>`;
+function smtpErr(e) { const c = (e && (e.code || e.responseCode)) || '', m = String((e && e.message) || e);
+  if (c === 'EAUTH' || /535|534|Invalid login|Username and Password/i.test(m)) return '메일 계정 인증 실패: SMTP 아이디와 앱 비밀번호를 확인해 주세요';
+  if (/ETIMEDOUT|ECONNECTION|ECONNREFUSED|ESOCKET|ENOTFOUND/.test(String(c) + m)) return '메일 서버에 닿지 못했어요(SMTP 주소·포트 확인)';
+  if (c === 'EENVELOPE' || /550|553|recipient/i.test(m)) return '받는 메일 주소를 메일 서버가 거절했어요';
+  return '메일 발송 실패: ' + m.slice(0, 160); }
 /* 솔라피 문자는 고정 IP에서만 보낼 수 있다. Vercel 무료 요금제는 IP가 바뀌므로, SMS_PROXY_URL(고정 IP 프록시, 예: Fixie)이 있으면 솔라피 요청만 그 프록시로 내보낸다 */
 let agent = null;
 const proxyUrl = env => env.SMS_PROXY_URL || env.FIXIE_URL || "";
@@ -17,12 +33,13 @@ const json = (status, body) => new Response(JSON.stringify(body), {
 export const norm = s => { s = String(s || '').trim(); return s.includes('@') ? s.toLowerCase() : s.replace(/\D/g, ''); };
 const allow = env => new Set(String(env.SEND_ALLOWLIST || '').split(/[,\s]+/).map(norm).filter(Boolean));
 const cfg = env => ({
-  email: !!env.RESEND_API_KEY,
+  email: !!env.RESEND_API_KEY || smtpOn(env),
+  emailVia: smtpOn(env) ? 'smtp' : env.RESEND_API_KEY ? 'resend' : '',
   sms: !!(env.SOLAPI_API_KEY && env.SOLAPI_API_SECRET && env.SOLAPI_SENDER),
   alimtalk: !!(env.SOLAPI_API_KEY && env.SOLAPI_API_SECRET && env.SOLAPI_PFID && env.SOLAPI_TEMPLATE_ID),
   allowlist: allow(env).size,
   code: !!env.SEND_CODE,              // 대회 코드가 있으면, 코드를 넣은 사람은 허용 목록 밖에도 보낼 수 있음
-  emailDomain: !!env.RESEND_FROM,     // 없으면 Resend 시험 주소라 Resend 가입 메일로만 배달됨
+  emailDomain: !!env.RESEND_FROM || smtpOn(env),     // Resend는 RESEND_FROM이 없으면 가입 메일로만 배달됨. SMTP는 아무 주소로나 보냄
   dailyMax: dailyMax(env)
 });
 const dailyMax = env => Math.max(1, parseInt(env.SEND_DAILY_MAX || '300', 10) || 300);
@@ -64,7 +81,8 @@ export function solapiAuth(key, secret, date = new Date().toISOString(), salt = 
   return `HMAC-SHA256 apiKey=${key}, date=${date}, salt=${salt}, signature=${sig}`;
 }
 
-export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a), bump = makeCounter(blobLib), smsFetch = null, fails = makeFails(blobLib)) {
+export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a), bump = makeCounter(blobLib), smsFetch = null, fails = makeFails(blobLib), mailer = makeMailer) {
+  let tp = null; const transport = () => tp || (tp = mailer(env));
   const sFetch = (...a) => (smsFetch || viaProxy(env) || fetchImpl)(...a);
   return {
     async GET(req) {
@@ -79,7 +97,9 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
         try { const r = await sFetch('https://api.solapi.com/senderid/v1/numbers', { headers: H() }); const t = await r.text();
           out.smsSender = !r.ok ? 'fail ' + r.status + ' ' + t.slice(0, 200).replace(/\d{6,}/g, '…') : r.ok ? (t.replace(/\D/g, ' ').split(/\s+/).includes(norm(env.SOLAPI_SENDER)) || t.includes(norm(env.SOLAPI_SENDER)) ? 'registered' : 'not found') : 'fail ' + r.status; } catch (e) { out.smsSender = 'fail ' + e.message; }
       }
-      if (c.email) {
+      if (c.emailVia === 'smtp') {
+        try { await transport().verify(); out.smtp = 'ok'; } catch (e) { out.smtp = 'fail ' + smtpErr(e); }
+      } else if (c.email) {
         try { const r = await fetchImpl('https://api.resend.com/domains', { headers: { authorization: `Bearer ${env.RESEND_API_KEY}` } }); const d = await r.json().catch(() => ({}));
           out.emailKey = r.ok ? 'ok' : (r.status === 401 || r.status === 403) && /restricted|sending/i.test(JSON.stringify(d)) ? 'ok (보내기 전용 키)' : 'fail ' + r.status;
           if (r.ok) out.emailDomains = (d.data || []).map(x => x.name + ':' + x.status); } catch (e) { out.emailKey = 'fail ' + e.message; }
@@ -118,12 +138,21 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
       const now = Date.now(); if (now - win.t > 60000) win = { t: now, n: 0 };
       if (++win.n > LIMIT) return json(429, { error: '1분에 30건까지만 보낼 수 있어요. 잠시 뒤 다시 보내 주세요' });
       const c = cfg(env);
-      if (ch === 'email' && !c.email) return json(501, { error: '메일 키(RESEND_API_KEY)가 없어요' });
+      if (ch === 'email' && !c.email) return json(501, { error: '메일 설정(SMTP_HOST·SMTP_USER·SMTP_PASS 또는 RESEND_API_KEY)이 없어요' });
       if (ch !== 'email' && !c.sms) return json(501, { error: '문자 키(SOLAPI_API_KEY·SOLAPI_API_SECRET·SOLAPI_SENDER)가 없어요' });
       if (ch === 'alimtalk' && !c.alimtalk) return json(501, { error: '알림톡은 카카오 채널과 승인된 템플릿(SOLAPI_PFID·SOLAPI_TEMPLATE_ID)이 있어야 해요. 지금은 문자로 보내 주세요' });
       if (!al.has(to)) { const k = await bump(env); if (!k.ok) return json(429, { error: `오늘 보낼 수 있는 ${dailyMax(env)}건을 다 썼어요. 내일 다시 보내 주세요` }); }
+      if (ch === 'email' && c.emailVia === 'smtp') {
+        const filename = String((b && b.filename) || '급여명세서.pdf').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80);
+        try {
+          const info = await transport().sendMail({ from: smtpFrom(env), to, subject: subject || '급여명세서', text, ...(html ? { html } : {}),
+            ...(pdf ? { attachments: [{ filename, content: Buffer.from(pdf, 'base64'), contentType: 'application/pdf' }] } : {}) });
+          if (info && info.rejected && info.rejected.length) return json(502, { error: '받는 메일 주소를 메일 서버가 거절했어요' });
+          return json(200, { ok: true, id: (info && info.messageId) || '', via: 'smtp' });
+        } catch (e) { return json(502, { error: smtpErr(e) }); }
+      }
       if (ch === 'email') {
-        if (!c.email) return json(501, { error: '메일 키(RESEND_API_KEY)가 없어요' });
+        if (!c.email) return json(501, { error: '메일 설정(SMTP_HOST·SMTP_USER·SMTP_PASS 또는 RESEND_API_KEY)이 없어요' });
         const r = await fetchImpl('https://api.resend.com/emails', {
           method: 'POST', headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
           body: JSON.stringify({ from: env.RESEND_FROM || '명세똑똑 <onboarding@resend.dev>', to: [to], subject: subject || '급여명세서', text, ...(html ? { html } : {}),
