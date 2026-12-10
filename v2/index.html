@@ -4090,4 +4090,230 @@ render();
 </script>
 <!-- ===================== /명세똑똑 웹 버전2 층 ===================== -->
 
+<!-- ===================== 명세똑똑 사진 인식 층 (모니터 화면·종이 사진) ===================== -->
+<script>
+/* 모니터를 비스듬히 찍은 엑셀 화면처럼 기울기·원근·반사광·줄무늬가 있는 사진을 읽는다.
+   1) 조명 평탄화(반사광·그림자) → 2) 1차 인식으로 금액·날짜 같은 숫자 칸을 찾아 표 위치·기울기·옆으로 눕은 정도(원근)를 잼
+   → 3) 표 부분만 잘라 바로 세우고 글자 크기를 맞춤 → 4) 표 줄 지우기 → 5) 2차 인식.
+   읽은 칸마다 사진 속 위치(px)를 남기고, 사진에서 읽은 직원은 지금처럼 모두 "글자 인식 확인 필요"(OCR_CHECK)로 둔다. */
+(function(){
+'use strict';
+if(typeof readPhoto!=='function'||typeof pdfGrid!=='function')return;
+const G=(d,i)=>d[i]*.3+d[i+1]*.59+d[i+2]*.11;
+const numLike=t=>{const d=(t.match(/\d/g)||[]).length;return d>=3&&d/t.replace(/[,.\-]/g,'').length>=.8};
+const money=t=>/^-?\d{1,3}(,\d{3})+$/.test(t);
+const dbg=(...a)=>{try{if(window.__ocrdbgOn)console.log('OCRDBG',...a)}catch(_){}};
+
+/* 조명 평탄화(반사광·그림자): 칸마다 밝은 쪽 밝기를 바탕으로 보고 나눔. 칸 경계가 줄처럼 남지 않게 바탕을 부드럽게 이어 붙임(쌍선형) */
+function phFlat(cx,W,H){const im=cx.getImageData(0,0,W,H),d=im.data,B=Math.max(24,Math.round(Math.min(W,H)/70)),bw=Math.ceil(W/B),bh=Math.ceil(H/B),bg=new Float32Array(bw*bh),st=Math.max(1,B>>3);
+  for(let by=0;by<bh;by++)for(let bx=0;bx<bw;bx++){const v=[];for(let y=by*B;y<Math.min(H,by*B+B);y+=st)for(let x=bx*B;x<Math.min(W,bx*B+B);x+=st)v.push(G(d,(y*W+x)*4));v.sort((a,b)=>a-b);bg[by*bw+bx]=Math.max(40,v[Math.floor(v.length*.9)]||255)}
+  const b2=new Float32Array(bw*bh);for(let by=0;by<bh;by++)for(let bx=0;bx<bw;bx++){let m=0,n=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const yy=by+j,xx=bx+i;if(yy<0||xx<0||yy>=bh||xx>=bw)continue;m+=bg[yy*bw+xx];n++}b2[by*bw+bx]=Math.max(bg[by*bw+bx],m/n)}
+  for(let y=0;y<H;y++){const fy=Math.max(0,Math.min(bh-1.001,y/B-.5)),y0=fy|0,ty=fy-y0;for(let x=0;x<W;x++){const fx=Math.max(0,Math.min(bw-1.001,x/B-.5)),x0=fx|0,tx=fx-x0,
+      b=(b2[y0*bw+x0]*(1-tx)+b2[y0*bw+x0+1]*tx)*(1-ty)+(b2[(y0+1)*bw+x0]*(1-tx)+b2[(y0+1)*bw+x0+1]*tx)*ty,i=(y*W+x)*4,v=Math.max(0,Math.min(255,G(d,i)/b*255));d[i]=d[i+1]=d[i+2]=v}}
+  cx.putImageData(im,0,0)}
+/* 1차 인식 단어 → 기준점(숫자 칸). 좌표는 평탄화한 원본 크기 캔버스 기준 */
+function anchorsOf(data,q){const out=[];(data.words||[]).forEach(w=>{const [t]=ocrFix(w.text);if(!t||w.confidence<40||!numLike(t))return;const b=w.bbox;
+    out.push({t,m:money(t),cx:(b.x0+b.x1)/2/q,cy:(b.y0+b.y1)/2/q,xr:b.x1/q,h:(b.y1-b.y0)/q,cf:w.confidence})});return out}
+/* 같은 줄의 숫자들이 한 높이에 오도록 하는 각도(줄 기울기) */
+function fitAngle(A,h){let best=0,bs=-1;const sc=th=>{const s=Math.sin(th),c=Math.cos(th),ys=A.map(a=>-a.cx*s+a.cy*c);let v=0;for(let i=0;i<ys.length;i++)for(let j=i+1;j<ys.length;j++){const d=(ys[i]-ys[j])/(.3*h);v+=Math.exp(-d*d)}return v};
+  for(let a=-15;a<=15.0001;a+=.2){const v=sc(a*Math.PI/180);if(v>bs+1e-9){bs=v;best=a}}const a0=best;
+  for(let a=a0-.25;a<=a0+.25;a+=.02){const v=sc(a*Math.PI/180);if(v>bs+1e-9){bs=v;best=a}}return best*Math.PI/180}
+/* 금액은 오른쪽 정렬이라 같은 열의 오른쪽 끝이 세로로 서야 함 → 원근으로 눕은 정도(밀림) */
+function fitShear(P,h){const B=P.filter(p=>p.m).length>=4?P.filter(p=>p.m):P;let best=0,bs=-1;
+  const sc=t=>{let v=0;for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++){if(Math.abs(B[i].y-B[j].y)<.8*h)continue;const d=((B[i].xr-B[i].y*t)-(B[j].xr-B[j].y*t))/(.4*h);v+=Math.exp(-d*d)}return v};
+  bs=sc(0);for(let a=-20;a<=20.0001;a+=.2){const v=sc(Math.tan(a*Math.PI/180));if(v>bs*1.02+1e-9){bs=v;best=a}}const a0=best;
+  for(let a=a0-.25;a<=a0+.25;a+=.02){const v=sc(Math.tan(a*Math.PI/180));if(v>bs+1e-9){bs=v;best=a}}return Math.tan(best*Math.PI/180)}
+/* 표 줄 지우기: 바로 세운 뒤라 가로줄·세로줄이 길게 이어짐(위아래·좌우 1px 흔들림 허용) */
+function wipeLines(cx,W,H,h,keep){const im=cx.getImageData(0,0,W,H),d=im.data,dk=new Uint8Array(W*H),kill=new Uint8Array(W*H);
+  for(let p=0,i=0;p<W*H;p++,i+=4)dk[p]=G(d,i)<150?1:0;
+  const Lh=keep?1e9:Math.round(h*4),Lv=keep?1e9:Math.round(h*2.2); /* keep: 격자로 칸을 나눌 때는 줄을 지우지 않음(줄에 붙은 숫자 획이 같이 지워지지 않게, 칸을 줄 안쪽만 잘라 씀) */
+  for(let y=1;y<H-1;y++){let st=-1;for(let x=0;x<=W;x++){const on=x<W&&(dk[y*W+x]|dk[(y-1)*W+x]|dk[(y+1)*W+x]);if(on&&st<0)st=x;if(!on&&st>=0){if(x-st>=Lh)for(let k=st;k<x;k++){kill[y*W+k]=1}st=-1}}}
+  for(let x=1;x<W-1;x++){let st=-1;for(let y=0;y<=H;y++){const on=y<H&&(dk[y*W+x]|dk[y*W+x-1]|dk[y*W+x+1]);if(on&&st<0)st=y;if(!on&&st>=0){if(y-st>=Lv)for(let k=st;k<y;k++){kill[k*W+x]=1}st=-1}}}
+  /* 흑백으로: 남은 옅은 엑셀 격자선·화면 줄무늬는 글자 인식이 줄로 오해하므로 하얗게 */
+  for(let p=0,i=0;p<W*H;p++,i+=4){const v=kill[p]||!dk[p]?255:0;d[i]=d[i+1]=d[i+2]=v}
+  cx.putImageData(im,0,0)}
+/* 엑셀 격자선(옅은 회색 줄 포함) 찾기: 세로줄은 여러 줄 높이로, 가로줄은 여러 칸 너비로 이어지는 어두운 선 */
+/* 줄 = {p: 가운데에서의 위치, s: 기울기}. 원근 때문에 왼쪽·오른쪽 세로줄 기울기가 조금씩 달라서 줄마다 기울기를 따로 잼 */
+const LAt=(L,q,mid)=>L.p+L.s*(q-mid);
+function gridOf(cx,W,H,h,pitch,AB){const d=cx.getImageData(0,0,W,H).data,g=new Uint8Array(W*H);for(let p=0,i=0;p<W*H;p++,i+=4)g[p]=G(d,i);
+  /* 줄 후보 점: 양옆(위아래)보다 뚜렷이 어두운 가는 선(진한 테두리·옅은 격자선 모두). 글자 획처럼 굵거나 짧은 것은 길게 안 이어짐. 화면 줄무늬·잡티처럼 넓게 어두운 곳은 잘 안 잡힘.
+     사진마다 격자선 진하기·줄무늬가 달라서 기준 3가지로 찾아 보고, 1차 인식 숫자 칸을 가장 잘 나누는 것을 고름 */
+  const o=Math.max(4,Math.round(h*.2)),Lv=Math.max(1.8*pitch,4*h),Lh=Math.max(10*h,W*.45),cand={v:[],h:[]},mx=W/2,my=H/2;
+  const VS=[-.045,-.03,-.015,0,.015,.03,.045],HS=[-.012,-.006,0,.006,.012];
+  const cl=(best,slope,lim)=>{const L=[];let st=-1;for(let j=0;j<=best.length;j++){const on=j<best.length&&best[j];if(on&&st<0)st=j;if(!on&&st>=0){const c=(st+j-1)/2,P=L[L.length-1],sl=slope[Math.round(c)];if(P&&c-P.p<lim)P.p=(P.p+c)/2;else L.push({p:c,s:sl});st=-1}}return L};
+  for(const [dl,gp] of [[9,3],[7,Math.round(h*.35)],[5,Math.round(h*.5)]]){const vv=new Uint8Array(W*H),hv=new Uint8Array(W*H),gt=Math.max(3,gp);
+    for(let y=o;y<H-o;y++)for(let x=o;x<W-o;x++){const p=y*W+x,a=g[p];if(a>246)continue;if(a<Math.min(g[p-o],g[p+o])-dl)vv[p]=1;if(a<Math.min(g[p-o*W],g[p+o*W])-dl)hv[p]=1}
+    const run=(len,at)=>{let best=0,cur=0,gap=0;for(let j=0;j<len;j++){if(at(j)){cur+=gap+1;gap=0;if(cur>best)best=cur}else if(cur&&gap<gt)gap++;else{cur=0;gap=0}}return best};
+    const vf=new Uint8Array(W),vs=new Float32Array(W),hf=new Uint8Array(H),hs=new Float32Array(H);
+    for(let x=1;x<W-1;x++){let bb=0,bs=0;for(const sl of VS){const r=run(H,y=>{const xx=Math.round(x+sl*(y-my));return xx>0&&xx<W-1&&(vv[y*W+xx]|vv[y*W+xx-1]|vv[y*W+xx+1])});if(r>bb){bb=r;bs=sl}}vf[x]=bb>=Lv?1:0;vs[x]=bs}
+    for(let y=1;y<H-1;y++){let bb=0,bs=0;for(const sl of HS){const r=run(W,x=>{const yy=Math.round(y+sl*(x-mx));return yy>0&&yy<H-1&&(hv[yy*W+x]|hv[(yy-1)*W+x]|hv[(yy+1)*W+x])});if(r>bb){bb=r;bs=sl}}hf[y]=bb>=Lh?1:0;hs[y]=bs}
+    const vx=cl(vf,vs,.8*h);for(let i=0;i<vx.length-1;)if(vx[i+1].p-vx[i].p<1.5*h&&vx.length>3){const L=vx[i].p-(vx[i-1]?vx[i-1].p:-1e9),R=(vx[i+2]?vx[i+2].p:1e9)-vx[i+1].p;vx.splice(L<R?i:i+1,1);if(i>0)i--}else i++; /* 글자 높이 1.5배보다 좁은 칸은 없다고 봄 */
+    const hyl=cl(hf,hs,.6*h);for(let i=0;i<hyl.length-1;)if(hyl[i+1].p-hyl[i].p<1.2*h&&hyl.length>3){hyl.splice(i+1,1)}else i++; /* 글자 높이보다 낮은 줄 칸은 없다고 봄 */
+    cand.v.push(vx);cand.h.push(hyl)}
+  /* 점수: 숫자 칸이 줄에 잘리지 않고, 같은 줄(같은 열)의 두 숫자가 한 칸에 같이 들어가지 않아야 함 */
+  const iv=(L,a,q,mid)=>{for(let i=0;i<L.length-1;i++)if(a>=LAt(L[i],q,mid)&&a<LAt(L[i+1],q,mid))return i;return -1};
+  const scV=vx=>{if(vx.length<3)return -1e9;let sc=0;AB.forEach(a=>{const m=(a.x1-a.x0)*.12;sc+=vx.some(L=>{const x=LAt(L,a.yc,my);return x>a.x0+m&&x<a.x1-m})?-2:iv(vx,(a.x0+a.x1)/2,a.yc,my)<0?-1:1});
+    for(let i=0;i<AB.length;i++)for(let j=i+1;j<AB.length;j++){const A1=AB[i],A2=AB[j];if(Math.abs(A1.yc-A2.yc)<.5*h&&iv(vx,(A1.x0+A1.x1)/2,A1.yc,my)===iv(vx,(A2.x0+A2.x1)/2,A2.yc,my))sc-=2}return sc};
+  const scH=hy=>{if(hy.length<3)return -1e9;let sc=0;AB.forEach(a=>{const m=(a.y1-a.y0)*.15,xc=(a.x0+a.x1)/2;sc+=hy.some(L=>{const y=LAt(L,xc,mx);return y>a.y0+m&&y<a.y1-m})?-2:iv(hy,a.yc,xc,mx)<0?-1:1});
+    for(let i=0;i<AB.length;i++)for(let j=i+1;j<AB.length;j++){const A1=AB[i],A2=AB[j];if(Math.abs(A1.x1-A2.x1)<.6*h&&Math.abs(A1.yc-A2.yc)>.8*h&&iv(hy,A1.yc,A1.x1,mx)===iv(hy,A2.yc,A2.x1,mx))sc-=2}return sc};
+  const edge=(L,max)=>{if(!L||!L.length)return L;L=L.slice();if(L[0].p>1.5*h)L.unshift({p:0,s:0});if(max-L[L.length-1].p>1.5*h)L.push({p:max,s:0});return L};
+  cand.v=cand.v.map(L=>L.length>=2?edge(L,W):L);cand.h=cand.h.map(L=>L.length>=2?edge(L,H):L);
+  /* 첫 줄 위·마지막 줄 아래(제목·지급일 줄 등)도 칸으로 읽도록 그림 가장자리를 줄로 더함 */
+  const bv=cand.v.map(v=>[v,scV(v)]).sort((a,b)=>b[1]-a[1])[0],bh=cand.h.map(v=>[v,scH(v)]).sort((a,b)=>b[1]-a[1])[0];
+  dbg('grid scores',JSON.stringify(cand.v.map(v=>[v.length,scV(v)])),JSON.stringify(cand.h.map(v=>[v.length,scH(v)])),'n',AB.length);
+  if(!bv||bv[1]<AB.length*.5)return null; /* 세로줄로 숫자 칸을 제대로 못 나누면 격자 안 씀 */
+  return {vx:bv[0],hy:bh&&bh[1]>=AB.length*.5?bh[0]:null,W,H}}
+/* 칸끼리 사이를 띄운 그림: 이웃 칸 숫자가 한 낱말로 붙어 읽히지 않게. 칸마다 기울기를 펴서 옮김 */
+function spread(D,gd,h){const W=gd.W,H=gd.H,mx=W/2,my=H/2,hy=gd.hy||[{p:0,s:0},{p:H,s:0}],vx=gd.vx,gx=Math.round(1.4*h),gy=gd.hy?Math.round(.7*h):0,ins=gd.hy?2:0,insx=3;
+  const cw=vx.slice(1).map((L,i)=>Math.max(LAt(L,0,my)-LAt(vx[i],0,my),LAt(L,H,my)-LAt(vx[i],H,my))),rh=hy.slice(1).map((L,i)=>Math.max(LAt(L,0,mx)-LAt(hy[i],0,mx),LAt(L,W,mx)-LAt(hy[i],W,mx)));
+  const E=document.createElement('canvas');E.width=Math.round(cw.reduce((a,b)=>a+b,0)+gx*(cw.length+1));E.height=Math.round(rh.reduce((a,b)=>a+b,0)+gy*(rh.length+1));
+  const ex=E.getContext('2d',{willReadFrequently:true});ex.fillStyle='#fff';ex.fillRect(0,0,E.width,E.height);const cells=[];let Y=gy;
+  rh.forEach((hh,r)=>{let X=gx;cells.push([]);const R0=hy[r];cw.forEach((ww,c)=>{const C0=vx[c],sc=(C0.s+vx[c+1].s)/2;
+    const yc0=(LAt(R0,mx,mx)+LAt(hy[r+1],mx,mx))/2,wr=Math.min(ww,LAt(vx[c+1],yc0,my)-LAt(C0,yc0,my)),xc0=(LAt(C0,yc0,my)+LAt(vx[c+1],yc0,my))/2,hr=Math.min(hh,LAt(hy[r+1],xc0,mx)-LAt(R0,xc0,mx)); /* 그 자리의 실제 칸 크기만큼만(옆·아래 칸 글자가 끼어들지 않게) */
+    ex.save();ex.beginPath();ex.rect(X+insx,Y+ins,wr-2*insx,hr-2*ins);ex.clip();ex.setTransform(1,-R0.s,-sc,1,sc*my-C0.p+X,R0.s*mx-R0.p+Y);ex.drawImage(D,0,0);ex.restore();
+    const xc=(LAt(C0,my,my)+LAt(vx[c+1],my,my))/2,yc=(LAt(R0,xc,mx)+LAt(hy[r+1],xc,mx))/2,sx=LAt(C0,yc,my),sy=LAt(R0,xc,mx);
+    cells[r].push({X,Y,w:ww,h:hh,sx,sy,sw:LAt(vx[c+1],yc,my)-sx,sh:LAt(hy[r+1],xc,mx)-sy});X+=ww+gx});Y+=hh+gy});return {E,cells}}
+/* 칸 그림에서 읽은 단어 → 표(칸마다 글자·인식률·사진 속 위치). 엑셀 행 번호 열·열 이름(A B C) 줄은 떼어 칸 이름으로 씀 */
+function cellsOf(data,cells0,inv,byText){let cells=cells0;const C=cells[0].length;let R=cells.length,txt=cells.map(r=>r.map(()=>[]));const hit=(x,y)=>{for(let r=0;r<R;r++){const c0=cells[r][0];if(y<c0.Y-2||y>c0.Y+c0.h+2)continue;for(let c=0;c<C;c++){const q=cells[r][c];if(x>=q.X-2&&x<=q.X+q.w+2)return [r,c]}}return null};
+  (data.words||[]).forEach(w=>{const b=w.bbox;let [t,cap]=ocrFix(w.text);t=t.replace(/^[ㆍ|ㅣ\[(]+(?=[\d가-힣])/,'').replace(/[ㆍ]/g,'');if(!t||/^[ㄱ-ㅣ|!:;ㆍ_\-=~]+$/.test(t))return;if(/^-?[\d,.]*\d[()\[\]{}<>]$/.test(t)){t=t.slice(0,-1);cap=Math.min(cap,60)} /* 끝 글자 0을 괄호로 읽은 것: 200,00( → 흐린 칸 */
+    if(/^-?\d{1,3}(,\d{3})*,\d{2}$/.test(t)&&/[()\[\]{}<>]$/.test(w.text.trim())){t=t+'0'}
+    if(/^\d(\d{4}|\d{2})\.\d{1,2}\.\d{1,2}$/.test(t)){t=t.slice(1);cap=Math.min(cap,60)} /* 칸 왼쪽 줄 자국이 날짜 앞 숫자로 붙은 것 */const at=hit((b.x0+b.x1)/2,(b.y0+b.y1)/2);if(!at)return;txt[at[0]][at[1]].push({t,x0:b.x0,x1:b.x1,y0:b.y0,y1:b.y1,y:(b.y0+b.y1)/2,h:b.y1-b.y0,cf:Math.min(w.confidence,cap)})});
+  if(byText){ /* 가로줄을 못 찾은 사진: 글자 높이로 줄을 묶음 */const all=[];txt[0].forEach((ws,c)=>ws.forEach(w=>all.push({...w,c})));const hm=all.map(w=>w.h).sort((a,b)=>a-b)[all.length>>1]||10;
+    all.sort((a,b)=>a.y-b.y);const rows=[];all.forEach(w=>{const L=rows[rows.length-1];if(L&&w.y-L.y<.6*hm){L.w.push(w);L.y=(L.y*(L.w.length-1)+w.y)/L.w.length}else rows.push({y:w.y,w:[w]})});
+    R=rows.length;txt=rows.map(()=>Array.from({length:C},()=>[]));const base=cells[0];cells=rows.map((rw,r)=>{rw.w.forEach(w=>txt[r][w.c].push(w));const y0=Math.min(...rw.w.map(w=>w.y0))-.3*hm,y1=Math.max(...rw.w.map(w=>w.y1))+.3*hm;
+      return base.map(q=>({...q,Y:y0,h:y1-y0,sy:y0,sh:y1-y0}))})}
+  let g=[],cf=[],pos=[];for(let r=0;r<R;r++){g.push([]);cf.push([]);pos.push([]);for(let c=0;c<C;c++){const ws=txt[r][c].sort((a,b)=>Math.abs(a.y-b.y)>a.h*.6?a.y-b.y:a.x0-b.x0);let s='',m=null,prev=null;
+      ws.forEach(w=>{if(prev){const gap=w.x0-prev.x1,hh=/[가-힣]$/.test(prev.t)&&/^[가-힣]/.test(w.t),nn=/[\d,]$/.test(prev.t)&&/^[\d,]/.test(w.t);s+=(hh&&gap<w.h*.9)||(nn&&gap<w.h*.5)?'':' '}s+=w.t;prev=w;m=m==null?w.cf:Math.min(m,w.cf)});
+      const q=cells[r][c],qw=q.sw??q.w,qh=q.sh??q.h,pts=[[q.sx,q.sy],[q.sx+qw,q.sy],[q.sx,q.sy+qh],[q.sx+qw,q.sy+qh]].map(inv),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+      g[r].push(s);cf[r].push(m==null?null:Math.round(m));pos[r].push({x:Math.round(Math.min(...xs)),y:Math.round(Math.min(...ys)),w:Math.round(Math.max(...xs)-Math.min(...xs)),h:Math.round(Math.max(...ys)-Math.min(...ys))})}}
+  { /* 아무 글자도 없는 열은 뺌 */const keep=[];for(let c=0;c<C;c++)if(g.some(r=>r[c]))keep.push(c);const pick=a=>a.map(r=>keep.map(c=>r[c]));g=pick(g);cf=pick(cf);pos=pick(pos)}
+  const C2=(g[0]||[]).length;
+  /* 엑셀 머리: 맨 위 줄이 A·B·C 같은 열 이름, 맨 왼쪽 열이 1씩 느는 행 번호면 떼어 냄 */
+  let colName=null,rowName=null;const letters=r=>{const v=g[r].filter(x=>x);return v.length>=3&&v.filter(x=>/^[A-Z]{1,2}$/.test(x)).length>=v.length*.6};
+  for(let r=0;r<Math.min(3,g.length);r++)if(letters(r)){const L=g[r].slice();colName=L.map((x,c)=>/^[A-Z]{1,2}$/.test(x)?x:null);
+      for(let c=0;c<C2;c++)if(!colName[c]){const l=colName.findIndex((x,k)=>k<c&&x)>=0?[...colName.keys()].filter(k=>k<c&&colName[k]).pop():-1;if(l>=0){const n=XLSX.utils.decode_col(colName[l])+(c-l);colName[c]=n>=0?XLSX.utils.encode_col(n):null}}
+      g.splice(0,r+1);cf.splice(0,r+1);pos.splice(0,r+1);break}
+  const nums=g.map(r=>/^\d{1,4}$/.test(r[0])?+r[0]:null),seq=nums.filter((n,i)=>n!=null&&i>0&&nums[i-1]!=null&&n===nums[i-1]+1).length;
+  if(seq>=Math.max(2,Math.min(g.filter(r=>r[0]).length*.5,nums.filter(n=>n!=null).length*.6))){rowName=nums.slice();for(let i=0;i<rowName.length;i++)if(rowName[i]==null){const j=rowName.findIndex((n,k)=>k<i&&n!=null);let l=-1;for(let k=i-1;k>=0;k--)if(rowName[k]!=null&&(nums[k]!=null)){l=k;break}if(l>=0)rowName[i]=rowName[l]+(i-l)}
+    g.forEach(r=>r.shift());cf.forEach(r=>r.shift());pos.forEach(r=>r.shift());if(colName)colName.shift()}
+  /* 표 위아래 가장자리의 부스러기 줄(엑셀 열 이름·리본 메뉴를 잘못 읽은 것 등: 두 글자 넘는 한글·금액·날짜가 하나도 없음)은 뺌 */
+  const junk=r=>{const v=r.filter(x=>x);return v.length>0&&!v.some(x=>/[가-힣]{2}/.test(x)||/^-?\d{1,3}(,\d{3})+$/.test(x)||/^\d{2,4}[.\-/]\d{1,2}[.\-/]\d{1,2}$/.test(x))};
+  const weak=i=>{const v=cf[i].filter(x=>x!=null);return v.length>0&&v.reduce((a,b)=>a+b,0)/v.length<50&&!g[i].some(x=>/[가-힣]{3}/.test(x)||/^-?\d{1,3}(,\d{3})+$/.test(x)||/^\d{2,4}[.\-/]\d{1,2}[.\-/]\d{1,2}$/.test(x))}; /* 인식률이 낮은 부스러기 줄(화면 메뉴 등) */
+  while(g.length&&(junk(g[0])||weak(0)||!g[0].some(x=>x))){g.shift();cf.shift();pos.shift();if(rowName)rowName.shift()}
+  while(g.length&&(junk(g[g.length-1])||!g[g.length-1].some(x=>x))){g.pop();cf.pop();pos.pop();if(rowName)rowName.pop()}
+  /* 맨 아래 빈 줄은 뺌 */
+  while(g.length&&!g[g.length-1].some(x=>x)){g.pop();cf.pop();pos.pop();if(rowName)rowName.pop()}
+  /* 같은 열 금액 대부분에 쉼표가 있는데 쉼표 없이 1,000 이상이면 쉼표를 숫자로 잘못 읽었을 수 있음 → 흐린 칸(60%)으로 */
+  for(let c=0;c<(g[0]||[]).length;c++){const vs=g.map(r=>r[c]).filter(x=>/^-?[\d,.]+$/.test(x||'')&&/\d{4}/.test(String(x).replace(/[,.]/g,'')));const wc=vs.filter(x=>/,/.test(x)).length;
+    if(wc>=2&&wc>=vs.length*.6)g.forEach((r,i)=>{const x=r[c]||'';if(/^-?\d{4,}$/.test(x)||(/,/.test(x)&&!/^-?\d{1,3}(,\d{3})+$/.test(x)))cf[i][c]=Math.min(cf[i][c]??100,60)})}
+  const name=g.map((r,i)=>r.map((_,c)=>colName&&rowName&&colName[c]&&rowName[i]!=null?colName[c]+rowName[i]:null));
+  g.conf=cf;g.pos=pos;g.name=name;return g}
+/* 2차 인식 단어 → 표 만들기용 글자 조각(pdfGrid 입력). pos = 원래 사진 속 위치(px) */
+function itemsOf(data,Hc,inv){const items=[];
+  (data.lines||[]).forEach(L=>{let cur=null;(L.words||[]).forEach(w=>{const b=w.bbox,[t,cap]=ocrFix(w.text);if(!t)return;const cf=Math.min(w.confidence,cap),h=Math.max(1,b.y1-b.y0),y=Hc-(b.y0+b.y1)/2;
+    const gap=cur?b.x0-cur.x1:1e9,dig=/\d/.test(t)||/\d/.test(cur?cur.last:''),hh=/^[가-힣]/.test(t)&&/[가-힣]$/.test(cur?cur.last:'');
+    if(cur&&!dig&&gap<=Math.max(2.5,h*.6)){cur.s+=(hh&&gap<=h*.9?'':' ')+t;cur.last=t;cur.x1=b.x1;cur.cf=Math.min(cur.cf,cf);cur.bb[2]=b.x1;cur.bb[1]=Math.min(cur.bb[1],b.y0);cur.bb[3]=Math.max(cur.bb[3],b.y1)}
+    else{if(cur)items.push(cur);cur={s:t,last:t,x:b.x0,x1:b.x1,y,h,cf,bb:[b.x0,b.y0,b.x1,b.y1]}}});if(cur)items.push(cur)});
+  const hs=items.map(i=>i.h).sort((a,b)=>a-b),k=hs.length?10/hs[hs.length>>1]:1;
+  items.forEach(i=>{const [x0,y0,x1,y1]=i.bb,pts=[[x0,y0],[x1,y0],[x0,y1],[x1,y1]].map(inv),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+    i.pos={x:Math.round(Math.min(...xs)),y:Math.round(Math.min(...ys)),w:Math.round(Math.max(...xs)-Math.min(...xs)),h:Math.round(Math.max(...ys)-Math.min(...ys))};
+    delete i.bb;delete i.last;i.x*=k;i.x1*=k;i.y*=k;i.h*=k;i.w=i.x1-i.x;i.cf=Math.round(i.cf)});return items}
+
+/* 머리글 글자 인식 고침: 자모 단위로 사전 이름과 거의 같으면(ㅈ↔ㅊ, ㅇ↔ㅁ처럼 비슷한 모양은 반만 셈) 사전 이름으로. 사전 이름이 2개 이상 그대로 맞는 줄(=머리글 줄)에서만 */
+const JL='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ',JV='ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ',JT=['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+const jamo=t=>{const o=[];for(const ch of t){const k=ch.charCodeAt(0)-0xAC00;if(k<0||k>11171){o.push(ch);continue}o.push(JL[(k/588)|0],JV[((k%588)/28)|0]);const tt=JT[k%28];o.push(tt||'·')}return o};
+const LOOK=['ㅈㅊ','ㅇㅁ','ㅇㅂ','ㅁㅂ','ㄷㅌ','ㄱㅋ','ㅏㅑ','ㅓㅕ','ㅗㅛ','ㅜㅠ','ㅐㅒ','ㅔㅖ','ㅏㅣ','ㅓㅣ','ㅡㅜ','ㄹㄷ','ㅂㄷ','ㅁ·','ㅇ·'];
+const sub=(a,b)=>a===b?0:LOOK.some(p=>p.includes(a)&&p.includes(b))?.5:1;
+function jdist(a,b){const A=jamo(a),B=jamo(b),D=[];for(let i=0;i<=A.length;i++){D.push([i]);for(let j=1;j<=B.length;j++)D[i].push(i?0:j)}
+  for(let i=1;i<=A.length;i++)for(let j=1;j<=B.length;j++)D[i][j]=Math.min(D[i-1][j]+1,D[i][j-1]+1,D[i-1][j-1]+sub(A[i-1],B[j-1]));return D[A.length][B.length]}
+function fixHeads(g){const fix=[];let words=[];try{for(const k in STD)words.push(...STD[k].syn);for(const k in ROLE)words.push(...ROLE[k])}catch(_){return fix}
+  words=[...new Set(words.filter(w=>/^[가-힣]{2,7}$/.test(w)))];const known=new Set(words);
+  g.forEach((row,r)=>{const lab=row.map(x=>String(x||'').replace(/\s/g,'')),exact=lab.filter(x=>known.has(x)).length;if(exact<2)return;
+    lab.forEach((x,c)=>{if(!/^[가-힣]{2,7}$/.test(x)||known.has(x))return;const sc=words.filter(w=>Math.abs(w.length-x.length)<=1).map(w=>[w,jdist(x,w)]).sort((a,b)=>a[1]-b[1]);
+      if(sc.length&&sc[0][1]<=1.5&&(!sc[1]||sc[1][1]>=sc[0][1]+1)){fix.push({r,c,from:row[c],to:sc[0][0]});row[c]=sc[0][0]}})});return fix}
+async function photoTable(img,wk,note){
+  /* 원본 크기(긴 변 4200px 이하)로 그리고 반사광·그림자 평탄화 */
+  const s0=Math.min(1,4200/Math.max(img.width,img.height)),W=Math.round(img.width*s0),H=Math.round(img.height*s0);
+  const F=document.createElement('canvas');F.width=W;F.height=H;const fx=F.getContext('2d',{willReadFrequently:true});fx.fillStyle='#fff';fx.fillRect(0,0,W,H);fx.imageSmoothingQuality='high';fx.drawImage(img,0,0,W,H);phFlat(fx,W,H);
+  /* 1차: 흩어진 글자 찾기 모드로 숫자 칸 위치만 */
+  const q=Math.min(1,3200/W),P=document.createElement('canvas');P.width=Math.round(W*q);P.height=Math.round(H*q);const px=P.getContext('2d');px.imageSmoothingQuality='high';px.drawImage(F,0,0,P.width,P.height);
+  note('표 위치 찾는 중');await wk.setParameters({tessedit_pageseg_mode:'11'});const r1=(await wk.recognize(P)).data;
+  const A=anchorsOf(r1,q);dbg('anchors',A.length,A.filter(a=>a.m).length);if(A.length<4)return null;
+  const h=[...A.map(a=>a.h)].sort((a,b)=>a-b)[A.length>>1];
+  /* 숫자 줄끼리 묶어 가장 숫자가 많은 덩어리 = 표(화면 아래 시트 탭·작업 표시줄의 숫자는 버림). 고른 표의 숫자만으로 기울기를 한 번 더 잼 */
+  const pick=th=>{const c=Math.cos(th),s=Math.sin(th),R0=A.map(a=>({...a,y:-a.cx*s+a.cy*c,xq:a.cx*c+a.cy*s,xr:a.xr*c+a.cy*s})).sort((a,b)=>a.y-b.y),rows=[];
+    R0.forEach(a=>{const L=rows[rows.length-1];if(L&&a.y-L.y1<.6*h){L.a.push(a);L.y1=a.y}else rows.push({a:[a],y1:a.y})});
+    rows.forEach(r=>{r.y=r.a[r.a.length>>1].y;r.w=r.a.reduce((v,a)=>v+(a.m?2:1),0)});
+    const g0=rows.slice(1).map((r,i)=>r.y-rows[i].y).filter(g=>g>1.2*h&&g<5*h).sort((a,b)=>a-b),p0=g0.length?g0[g0.length>>1]:2.2*h; /* 빈 줄 2~3개 정도는 같은 표로 봄 */
+    const grp=[];rows.forEach(r=>{const g=grp[grp.length-1];if(g&&r.y-g[g.length-1].y<Math.max(4*h,3.6*p0))g.push(r);else grp.push([r])});
+    const tb=grp.map(g=>({g,w:g.reduce((v,r)=>v+(r.a.length>=2?r.w:0),0)})).sort((a,b)=>b.w-a.w)[0].g;return {c,s,tb,R:[].concat(...tb.map(r=>r.a))}};
+  let th=fitAngle(A,h),P1=pick(th);const th2=P1.R.length>=4?fitAngle(P1.R,h):th;if(Math.abs(th2-th)>.002){th=th2;P1=pick(th)}
+  const {c,s,tb,R}=P1;
+  if(R.length<3)return null;const t=fitShear(R,h);
+  dbg('angle',(th*180/Math.PI).toFixed(2),'shear',(Math.atan(t)*180/Math.PI).toFixed(2),'h',h.toFixed(1),'rows',tb.length);
+  const rc=tb.map(r=>r.y),gaps=rc.slice(1).map((y,i)=>y-rc[i]).filter(g=>g>1.2*h&&g<5*h).sort((a,b)=>a-b);
+  const pitch=gaps.length?gaps[gaps.length>>1]:2.2*h,yTop=rc[0]-h/2-5.7*pitch,yBot=rc[rc.length-1]+h/2+1.6*pitch;
+  const ax=R.map(a=>a.xq-a.y*t),aw=Math.max(...ax)-Math.min(...ax),xL=Math.min(...ax)-Math.max(16*h,.45*aw),xR=Math.max(...ax)+Math.max(8*h,.15*aw);
+  /* 바로 세운 좌표: x'' = (x c + y s) − y' t, y' = −x s + y c */
+  const T=(x,y)=>{const yy=-x*s+y*c;return [x*c+y*s-yy*t,yy]},cs=[[0,0],[W,0],[0,H],[W,H]].map(p=>T(...p)),x0=Math.max(xL,Math.min(...cs.map(p=>p[0]))),x1=Math.min(xR,Math.max(...cs.map(p=>p[0])));
+  const y0=Math.max(yTop,Math.min(...cs.map(p=>p[1]))),y1=Math.min(yBot,Math.max(...cs.map(p=>p[1])));
+  let k=Math.max(.6,Math.min(3,30/h));k=Math.min(k,6400/(x1-x0),3200/Math.max(1,y1-y0));
+  const D=document.createElement('canvas');D.width=Math.round((x1-x0)*k);D.height=Math.round((y1-y0)*k);const dx=D.getContext('2d',{willReadFrequently:true});dx.fillStyle='#fff';dx.fillRect(0,0,D.width,D.height);
+  dx.imageSmoothingQuality='high';dx.setTransform(k*(c+t*s),-k*s,k*(s-t*c),k*c,-k*x0,-k*y0);dx.drawImage(F,0,0);dx.setTransform(1,0,0,1,0,0);
+  const fw=(x,y)=>{const [u,v]=T(x,y);return [(u-x0)*k,(v-y0)*k]},AB=A.filter(a=>a.cy>=0).map(a=>{const xl=2*a.cx-a.xr,p1=fw(xl,a.cy-a.h/2),p2=fw(a.xr,a.cy+a.h/2);return {x0:Math.min(p1[0],p2[0]),x1:Math.max(p1[0],p2[0]),y0:Math.min(p1[1],p2[1]),y1:Math.max(p1[1],p2[1]),yc:(p1[1]+p2[1])/2}}).filter(a=>a.y0>0&&a.y1<D.height&&a.x0>0&&a.x1<D.width);
+  if(window.__ocrdbgOn)window.__ocrdbgD=D.toDataURL('image/png');
+  const gd=AB.length>=4?gridOf(dx,D.width,D.height,h*k,pitch*k,AB):null;dbg('grid',gd?gd.vx.length+'x'+(gd.hy?gd.hy.length:'글자줄'):'없음',gd?JSON.stringify(gd.vx.map(L=>[Math.round(L.p),L.s])):'');
+  wipeLines(dx,D.width,D.height,h*k);
+  /* 사진 속 위치로 되돌리기: D 좌표 → 바로 세운 좌표 → F → 원본 사진 */
+  const inv=([u,v])=>{const xx=u/k+x0,yy=v/k+y0,xr=xx+yy*t;return [(xr*c-yy*s)/s0,(xr*s+yy*c)/s0]};
+  const geo={angle:+(th*180/Math.PI).toFixed(2),shear:+(Math.atan(t)*180/Math.PI).toFixed(2),anchors:A.length,grid:!!gd};
+  if(gd){const {E,cells}=spread(D,gd,h*k);note('표 칸 글자 읽는 중');await wk.setParameters({tessedit_pageseg_mode:'6'});const r2={words:[...((await wk.recognize(E)).data.words||[])]};
+    if(gd.hy){ /* 다시 읽기: 잉크는 있는데 아무것도 못 읽은 칸(혼자 있는 0 등)·인식이 흐린 칸은 그 칸만 잘라 한 줄 모드로 한 번 더 읽고 더 확실한 쪽을 씀 */
+      const ed=E.getContext('2d',{willReadFrequently:true}),S2=document.createElement('canvas'),sx2=S2.getContext('2d'),hk=h*k;let n=0;
+      const inCell=(w,q)=>{const x=(w.bbox.x0+w.bbox.x1)/2,y=(w.bbox.y0+w.bbox.y1)/2;return x>=q.X-2&&x<=q.X+q.w+2&&y>=q.Y-2&&y<=q.Y+q.h+2};
+      for(const row of cells)for(const q of row){if(n>=160)break;const ws=r2.words.filter(w=>inCell(w,q)),cf=ws.length?Math.min(...ws.map(w=>w.confidence)):null;if(ws.length&&cf>=65)continue;
+        const x0=Math.max(0,Math.floor(q.X)),y0=Math.max(0,Math.floor(q.Y)),w0=Math.min(E.width-x0,Math.ceil(q.w)),h0=Math.min(E.height-y0,Math.ceil(q.h));if(w0<4||h0<4)continue;
+        const im=ed.getImageData(x0,y0,w0,h0).data;let ink=0;for(let i=0;i<im.length;i+=4)if(im[i]<128)ink++;if(ink<hk*hk*.04)continue;
+        const m=Math.round(hk*.6);S2.width=w0+2*m;S2.height=h0+2*m;sx2.fillStyle='#fff';sx2.fillRect(0,0,S2.width,S2.height);sx2.drawImage(E,x0,y0,w0,h0,m,m,w0,h0);
+        if(!n)await wk.setParameters({tessedit_pageseg_mode:'7'});n++;note(`흐린 칸 다시 읽는 중 ${n}`);
+        let d2=(await wk.recognize(S2)).data,nw=(d2.words||[]).filter(w=>ocrFix(w.text)[0]);
+        if(!nw.length&&!ws.length){await wk.setParameters({tessedit_pageseg_mode:'10'});d2=(await wk.recognize(S2)).data;nw=(d2.words||[]).filter(w=>ocrFix(w.text)[0]);await wk.setParameters({tessedit_pageseg_mode:'7'})} /* 글자 하나(0 등) */
+        if(!nw.length)continue;const nc=Math.min(...nw.map(w=>w.confidence));
+        if(ws.length&&nc<=cf)continue;r2.words=r2.words.filter(w=>!ws.includes(w));nw.forEach(w=>{const b=w.bbox;r2.words.push({text:w.text,confidence:w.confidence,bbox:{x0:b.x0-m+x0,x1:b.x1-m+x0,y0:b.y0-m+y0,y1:b.y1-m+y0}})})}
+      dbg('re-read cells',n)}
+    if(window.__ocrdbgOn)window.__ocrdbgImg=E.toDataURL('image/jpeg',.8);
+    const g=cellsOf(r2,cells,inv,!gd.hy);if(g.length&&g.some(r=>r.some(x=>/\d/.test(x))))return {grid:g,geo}}
+  note('표 글자 읽는 중');await wk.setParameters({tessedit_pageseg_mode:'6'});const r2=(await wk.recognize(D)).data;
+  if(window.__ocrdbgOn)window.__ocrdbgImg=D.toDataURL('image/jpeg',.8);
+  const items=itemsOf(r2,D.height,inv);dbg('items',items.length);
+  return {items,geo}}
+
+const basePhoto=readPhoto;
+window.readPhoto=readPhoto=async function(f){let img;try{img=await createImageBitmap(f,{imageOrientation:'from-image'})}catch(_){return basePhoto(f)}
+  const T=await loadOcr();ocrNote('사진 글자 인식 준비 중… (처음 한 번은 인식 도구를 받느라 조금 걸려요)');let step='';
+  const wk=await T.createWorker('kor',1,{...OCR_OPT,logger:m=>{if(m.status==='recognizing text')ocrNote(`사진 글자 인식 중 · ${step} ${Math.round(m.progress*100)}%`)}});
+  let res=null;try{res=await photoTable(img,wk,t=>{step=t});
+    if(!res||(!res.grid&&res.items.filter(i=>/\d/.test(i.s)).length<4)){await wk.setParameters({tessedit_pageseg_mode:'3'});res={items:await ocrPage(img,wk),geo:null}}}
+  finally{try{await wk.terminate()}catch(_){}ocrNote('')}
+  let g;if(res.grid)g=res.grid;else{if(!res.items.length)throw new Error('사진에서 글자를 읽지 못했어요. 표가 화면에 꽉 차게, 밝은 곳에서 정면으로 다시 찍어 주세요.');g=pdfGrid(res.items)}
+  const hdrFix=fixHeads(g);if(hdrFix.length)dbg('hdrFix',JSON.stringify(hdrFix));
+  const conf={'사진':g.conf},pos={'사진':g.pos||null},cellName={'사진':g.name||null};delete g.conf;delete g.pos;delete g.name;
+  let url=null;try{url=URL.createObjectURL(f)}catch(_){}
+  return {sheets:{'사진':g},fx:{},src:{kind:'pdf',photo:true,pages:1,ocr:[1],conf,pos,cellName,photoUrl:url,photoW:img.width,photoH:img.height,geo:res.geo,hdrFix}}};
+
+/* 원본 칸 보기: 사진에서 읽은 칸이면 사진 속 그 자리(앞뒤 몇 칸·위 줄 포함)를 잘라 빨간 테두리로 함께 보여 줌 */
+function photoClip(pos){const P=S.src&&S.src.photo&&S.src.photoUrl&&((S.src.pos||{})[S.sheetName]);if(!P||!pos)return '';const at=(P[pos.r]||[])[pos.c];if(!at)return '';
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let r=Math.max(0,pos.r-2);r<=Math.min(P.length-1,pos.r+1);r++)for(let c=Math.max(0,pos.c-3);c<=pos.c+3;c++){const q=(P[r]||[])[c];if(!q)continue;x0=Math.min(x0,q.x);y0=Math.min(y0,q.y);x1=Math.max(x1,q.x+q.w);y1=Math.max(y1,q.y+q.h)}
+  const pad=at.h*.6;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(S.src.photoW,x1+pad);y1=Math.min(S.src.photoH,y1+pad);
+  const k=Math.min(1.6,560/(x1-x0)),w=Math.round((x1-x0)*k),h=Math.round((y1-y0)*k);
+  return `<div class="phclip" style="margin:8px 0"><div style="font-size:12px;color:#64748b;margin-bottom:4px">사진 원본 (빨간 칸 = 읽은 자리 · 사진 가로 ${Math.round(at.x+at.w/2)}px, 세로 ${Math.round(at.y+at.h/2)}px)</div>
+    <div style="position:relative;width:${w}px;max-width:100%;height:${h}px;overflow:hidden;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc url('${S.src.photoUrl}') no-repeat;background-size:${Math.round(S.src.photoW*k)}px ${Math.round(S.src.photoH*k)}px;background-position:${-Math.round(x0*k)}px ${-Math.round(y0*k)}px">
+    <div style="position:absolute;left:${Math.round((at.x-x0)*k)}px;top:${Math.round((at.y-y0)*k)}px;width:${Math.round(at.w*k)}px;height:${Math.round(at.h*k)}px;border:2px solid #ef4444;border-radius:3px;box-sizing:border-box"></div></div></div>`}
+if(typeof srcGrid==='function'){const _sg=srcGrid;srcGrid=function(pos){const h=_sg(pos);try{return photoClip(pos)+h}catch(_){return h}}}
+if(typeof analyze==='function'){const _an=analyze;analyze=function(){const ok=_an.apply(this,arguments);try{if(S.src&&S.src.photo&&S.error&&/스캔/.test(S.error))S.error='사진에서 급여 표의 머리글(성명·기본급 같은 칸 이름)을 알아보지 못했어요. 표가 사진 가운데에 크게 나오게, 모니터 정면에서(비스듬해도 30° 이내) 반사광을 피해 다시 찍어 올려 주세요. 엑셀·CSV 원본을 받을 수 있으면 그쪽이 가장 정확해요.';const f=S.src&&S.src.photo&&S.src.hdrFix;if(ok&&f&&f.length&&Array.isArray(S.fmt))S.fmt.push('사진 머리글 글자 인식 고침 '+f.length+'곳: '+f.map(x=>`“${x.from}”→“${x.to}”`).join(', ')+' (원본과 대조 필요)');
+  const g=S.src&&S.src.photo&&S.src.geo;if(ok&&g&&Array.isArray(S.fmt))S.fmt.push(`사진 보정: 기울기 ${g.angle}°, 원근 밀림 ${g.shear}°${g.grid?', 엑셀 격자선으로 칸 나눔':''}`)}catch(_){}return ok}}
+})();
+</script>
+<!-- ===================== /명세똑똑 사진 인식 층 ===================== -->
+
 </body></html>
