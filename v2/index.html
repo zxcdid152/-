@@ -3495,6 +3495,8 @@ body.v2 .ez.v2ez{max-width:1080px;padding-bottom:120px}
 #v2login .art .mini{background:#fff;border-radius:14px;padding:14px 16px;box-shadow:0 8px 24px rgba(40,70,130,.08);display:flex;align-items:center;gap:12px;font-size:13.5px;color:#2a3140}
 #v2login .art .mini b{width:30px;height:30px;border-radius:9px;background:var(--v2grad);color:#fff;display:grid;place-items:center;font-size:13px;flex:0 0 30px}
 #v2login .art .mini span{margin-left:auto;font-size:12px;color:#2b8a3e;font-weight:700}
+#v2login .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}#v2login .sub2{font-size:14px;color:#5c6577;margin:-24px 0 28px}#v2login .msg.okm{color:#2b8a3e}#v2login .hint .fg{font-size:12.5px}
+#v2login form[data-lf=signup] h1{margin-bottom:24px}#v2login form[data-lf=signup] label{margin-bottom:14px}#v2login form[data-lf=signup] .row{margin:2px 0 20px}
 #v2login .lft{text-align:center;font-size:12px;color:#a3aab7;padding:10px 0 30px}
 body.v2locked{overflow:hidden}body.v2locked #cbbtn,body.v2locked #cbp{display:none!important}
 @media (max-width:900px){#v2login .bd{grid-template-columns:1fr;padding:40px 24px}#v2login .art{display:none}#v2login .hd{padding:24px 24px 0}
@@ -3511,9 +3513,11 @@ const JOBER='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 918 304"><path
 const ACC={[h53('jober')]:{h:'28bzte2k1il',name:'jober',role:'마스터 관리자'}};
 const AK='msdd-v2-auth';
 const authGet=()=>{try{return JSON.parse(sessionStorage.getItem(AK)||localStorage.getItem(AK)||'null')}catch(_){return null}};
-const authOk=()=>{const a=authGet();return !!(a&&a.u&&ACC[h53(a.u)]&&(!a.exp||a.exp>Date.now()))};
+const UK='msdd-v2-users';const users=()=>{try{return JSON.parse(localStorage.getItem(UK)||'{}')||{}}catch(_){return {}}};const saveUsers=U=>{try{localStorage.setItem(UK,JSON.stringify(U))}catch(_){}};
+const accOf=u=>ACC[h53(u)]||users()[h53(u)]||null;
+const authOk=()=>{const a=authGet();return !!(a&&a.u&&accOf(a.u)&&(!a.exp||a.exp>Date.now()))};
 function authSet(u,keep){const v=JSON.stringify({u,at:Date.now(),exp:keep?Date.now()+7*864e5:0});try{(keep?localStorage:sessionStorage).setItem(AK,v)}catch(_){}}
-function logout(){try{sessionStorage.removeItem(AK);localStorage.removeItem(AK)}catch(_){}drawLogin();}
+function logout(){try{sessionStorage.removeItem(AK);localStorage.removeItem(AK)}catch(_){}LV.v='login';LV.msg='';const L=document.getElementById('v2login');if(L)L.innerHTML=loginHTML();drawLogin();}
 
 const V2=window.V2={page:(()=>{try{return sessionStorage.getItem('msdd-v2-page')||'monthly'}catch(_){return 'monthly'}})(),
   q:'',co:'',m:'',sq:'',sco:'',eq:'',eco:'',pg:1,epg:1,sel:null};
@@ -3851,7 +3855,7 @@ function sideHTML(){const fails=batches().reduce((s,b)=>s+b.err,0),a=authGet()||
   return `<div class="lg"><span class="jb" role="img" aria-label="jober">${JOBER}</span><small>명세똑똑 · 급여명세서</small></div>
    <div class="cap">메뉴</div><nav aria-label="주 메뉴">${mi('monthly','월별관리')}${mi('send','명세서발송')}${mi('slips','명세서관리')}${mi('staff','직원관리')}</nav>
    <div class="bot"><button class="mi" data-v2="logout">${ICON.out}<span>로그아웃</span></button>
-   <div class="me"><span class="av">${esc(String(a.u||'J').slice(0,1).toUpperCase())}</span><div><b>${esc(a.u||'')}</b><span>마스터 관리자</span></div></div></div>`}
+   <div class="me"><span class="av">${esc(String(a.u||'J').slice(0,1).toUpperCase())}</span><div><b>${esc((accOf(a.u||'')||{}).biz||a.u||'')}</b><span>${esc(a.u||'')} · ${esc((accOf(a.u||'')||{}).role||'')}</span></div></div></div>`}
 function topHTML(){const P=PAGES[V2.page];let right='';
   if(V2.page==='send'){const c=typeof scrNow==='function'?scrNow():'upload',ok=k=>typeof navOk!=='function'||navOk(k);const st=[['upload','급여대장 업로드'],['check','명세서 확인'],['send','발송']],ci=st.findIndex(x=>x[0]===c);
     right=`<div class="steps" role="list">${st.map(([k,l],i)=>`${i?'<span class="sep"></span>':''}<button role="listitem" data-v2step="${k}" class="${k===c?'on':i<ci?'done':''}" ${ok(k)?'':'disabled'}><b>${i<ci?'✓':i+1}</b>${l}</button>`).join('')}</div>`}
@@ -3898,28 +3902,80 @@ document.addEventListener('input',ev=>{const t=ev.target.closest('[data-v2in]');
 document.addEventListener('change',ev=>{const t=ev.target.closest('select[data-v2in]');if(!t)return;V2[t.dataset.v2in]=t.value;if(t.dataset.v2in==='co'){V2.m='';if(typeof LVIEW!=='undefined'){LVIEW.co=t.value}}V2.pg=1;V2.epg=1;render()});
 
 /* ---------- 로그인 화면 ---------- */
+/* ---------- 로그인 · 회원가입 · 비밀번호 찾기 (피그마 Sign In / Password reset 화면 따라감, 로고는 jober) ----------
+   시연용: 가입한 계정은 이 브라우저(localStorage msdd-v2-users)에만, 비밀번호는 해시로만 저장. 서버 로그인은 다음 단계 */
+const LV={v:'login',msg:'',ok:false,uid:'',step:1,rid:''};
+const EYE='<svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',EYEX='<svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5c2 0 3.7.7 5.1 1.7M21.5 12s-3.5 6.5-9.5 6.5c-2 0-3.7-.7-5.1-1.7"/><path d="M4 20 20 4"/></svg>';
+const pwIn=(n,ac,ph)=>`<span class="pw"><input type="password" name="${n}" autocomplete="${ac}" placeholder="${ph||'••••••••••'}" required><button type="button" data-pw="${n}" aria-label="비밀번호 보기">${EYEX}</button></span>`;
+const pwRule=p=>p.length>=8&&/[A-Za-z]/.test(p)&&/\d/.test(p);
+const bizOk=v=>/^\d{3}-?\d{2}-?\d{5}$/.test(String(v||'').trim()); /* 가상 번호도 쓰므로 끝자리 검증은 안 함(형식만) */
+function loginHTML(){const head=(btn,act)=>`<header class="hd"><div class="lg"><span class="jb" role="img" aria-label="jober">${JOBER}</span>명세똑똑 · 급여명세서</div><button type="button" class="su" data-lv="${act}">${btn}</button></header>`;
+  const msg=`<p class="msg ${LV.ok?'okm':''}" role="alert" id="v2lmsg">${esc(LV.msg)}</p>`;
+  const art=`<section class="art" aria-hidden="true"><h2>급여대장 한 장으로 명세서 발송까지</h2><p>급여대장을 읽어 명세서를 만들고, 메일로 보내고 기록까지 남겨요.</p>
+     <div class="mini"><b>1</b>급여대장 올리기<span>자동 판독</span></div><div class="mini"><b>2</b>4대보험·세금 다시 계산<span>오류 표시</span></div><div class="mini"><b>3</b>메일 + 문자·카톡 알림 발송<span>기록 관리</span></div></section>`;
+  const foot=`<div class="lft">팀 TAXMON · 변재준, 양유경</div>`;
+  if(LV.v==='signup')return head('로그인','login')+`<div class="bd"><form data-lf="signup" novalidate><p class="wb">사업장 계정 만들기</p><h1>회원가입</h1>
+    <div class="g2"><label>사업장 이름 *<input type="text" name="biz" maxlength="40" placeholder="예: 카페소라결 성수" required></label>
+    <label>사업자등록번호 *<input type="text" name="bizno" inputmode="numeric" maxlength="12" placeholder="000-00-00000" required></label>
+    <label>담당자 이름 *<input type="text" name="nm" maxlength="20" required></label>
+    <label>휴대폰<input type="text" name="ph" inputmode="numeric" maxlength="13" placeholder="010-0000-0000"></label></div>
+    <label>이메일 *<input type="text" name="em" inputmode="email" autocomplete="email" placeholder="비밀번호를 찾을 때 써요" required></label>
+    <label>아이디 *<input type="text" name="u" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="20" placeholder="영문·숫자 4~20자" required></label>
+    <div class="g2"><label>비밀번호 *${pwIn('p','new-password','영문+숫자 8자 이상')}</label><label>비밀번호 확인 *${pwIn('p2','new-password','한 번 더')}</label></div>
+    <div class="row"><label><input type="checkbox" name="agree"> 개인정보 수집·이용에 동의해요 (시연용)</label></div>
+    <button class="go" type="submit">가입하기</button>${msg}
+    <p class="hint">이미 계정이 있나요? <button type="button" class="fg" data-lv="login">로그인</button></p></form>${art}</div>${foot}`;
+  if(LV.v==='forgot')return head('회원가입','signup')+`<div class="bd">${LV.step===1?`<form data-lf="find" novalidate><p class="wb">비밀번호 찾기</p><h1>계정 확인</h1><p class="sub2">가입할 때 쓴 아이디와 이메일을 넣어 주세요.</p>
+    <label>아이디<input type="text" name="u" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(LV.uid)}" required></label>
+    <label>이메일<input type="text" name="em" inputmode="email" autocomplete="email" required></label>
+    <button class="go" type="submit">다음</button>${msg}
+    <p class="hint"><button type="button" class="fg" data-lv="login">← 로그인으로 돌아가기</button></p></form>`
+   :`<form data-lf="reset" novalidate><p class="wb">비밀번호 찾기</p><h1>비밀번호 재설정</h1><p class="sub2">새 비밀번호를 넣어 주세요.</p>
+    <label>새 비밀번호${pwIn('p','new-password','영문+숫자 8자 이상')}</label>
+    <label>새 비밀번호 확인${pwIn('p2','new-password','한 번 더')}</label>
+    <button class="go" type="submit">재설정</button>${msg}
+    <p class="hint"><button type="button" class="fg" data-lv="login">← 로그인으로 돌아가기</button></p></form>`}${art}</div>${foot}`;
+  return head('회원가입','signup')+`<div class="bd"><form data-lf="login" autocomplete="on" novalidate><h1>로그인</h1>
+    <label>아이디<input type="text" name="u" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="아이디를 입력하세요" value="${esc(LV.uid)}" required></label>
+    <label>비밀번호${pwIn('p','current-password')}</label>
+    <div class="row"><label><input type="checkbox" name="keep"> 로그인 상태 유지</label><button type="button" class="fg" data-lv="forgot">비밀번호를 잊으셨나요?</button></div>
+    <button class="go" type="submit">로그인</button>${msg}
+    <p class="hint">시연용 화면이에요. 실제 개인정보는 넣지 마세요.</p></form>${art}</div>${foot}`}
+function lvGo(v,m,ok){LV.v=v;LV.msg=m||'';LV.ok=!!ok;if(v!=='forgot'){LV.step=1}const L=document.getElementById('v2login');L.innerHTML=loginHTML();L.scrollTop=0;
+  const i=L.querySelector('form input:not([type=checkbox])');if(i&&!i.value)i.focus();else{const p=L.querySelector('input[type=password]');if(p)p.focus()}}
+function lvErr(t,f,n){const m=document.getElementById('v2lmsg');m.classList.remove('okm');m.textContent=t;if(f&&n&&f[n])f[n].focus()}
 function drawLogin(){let L=document.getElementById('v2login');
   if(authOk()){if(L)L.hidden=true;document.body.classList.remove('v2locked');return}
   document.body.classList.add('v2locked');
   if(!L){L=document.createElement('div');L.id='v2login';document.body.appendChild(L)}L.hidden=false;
-  if(L.dataset.ready)return;L.dataset.ready='1';
-  const EYE='<svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',EYEX='<svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5c2 0 3.7.7 5.1 1.7M21.5 12s-3.5 6.5-9.5 6.5c-2 0-3.7-.7-5.1-1.7"/><path d="M4 20 20 4"/></svg>';
-  L.innerHTML=`<header class="hd"><div class="lg"><span class="jb" role="img" aria-label="jober">${JOBER}</span>명세똑똑 · 급여명세서</div><button type="button" class="su" data-su>사업장 등록 문의</button></header>
-   <div class="bd"><form id="v2lf" autocomplete="on" novalidate><h1>로그인</h1>
-    <label>아이디<input type="text" name="u" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="아이디를 입력하세요" required></label>
-    <label>비밀번호<span class="pw"><input type="password" name="p" autocomplete="current-password" placeholder="••••••••••" required><button type="button" data-pw aria-label="비밀번호 보기">${EYEX}</button></span></label>
-    <div class="row"><label><input type="checkbox" name="keep"> 로그인 상태 유지</label><button type="button" class="fg" data-fg>비밀번호를 잊으셨나요?</button></div>
-    <button class="go" type="submit">로그인</button><p class="msg" role="alert" id="v2lmsg"></p>
-    <p class="hint">시연용 화면이에요. 실제 개인정보는 넣지 마세요.</p></form>
-    <section class="art" aria-hidden="true"><h2>급여대장 한 장으로 명세서 발송까지</h2><p>급여대장을 읽어 명세서를 만들고, 메일로 보내고 기록까지 남겨요.</p>
-     <div class="mini"><b>1</b>급여대장 올리기<span>자동 판독</span></div><div class="mini"><b>2</b>4대보험·세금 다시 계산<span>오류 표시</span></div><div class="mini"><b>3</b>메일 + 문자·카톡 알림 발송<span>기록 관리</span></div></section></div>
-   <div class="lft">팀 TAXMON · 변재준, 양유경</div>`;
-  L.addEventListener('click',ev=>{const msg=document.getElementById('v2lmsg');if(ev.target.closest('[data-su]')){msg.style.color='#40495a';msg.textContent='사업장 계정은 명세똑똑 담당자에게 받을 수 있어요.';return}if(ev.target.closest('[data-fg]')){msg.style.color='#40495a';msg.textContent='비밀번호는 담당자에게 다시 받아 주세요.';return}
-    const b=ev.target.closest('[data-pw]');if(!b)return;const i=L.querySelector('input[name=p]');const sh=i.type==='password';i.type=sh?'text':'password';b.innerHTML=sh?EYE:EYEX;b.setAttribute('aria-label',sh?'비밀번호 숨기기':'비밀번호 보기')});
-  L.querySelector('form').addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target,u=f.u.value.trim(),p=f.p.value,msg=document.getElementById('v2lmsg');
-    msg.style.color='';if(!u||!p){msg.textContent='아이디와 비밀번호를 넣어 주세요.';return}
-    const a=ACC[h53(u)];if(!a||h53(u+':'+p,7)!==a.h){msg.textContent='아이디 또는 비밀번호가 맞지 않아요.';f.p.value='';f.p.focus();return}
-    authSet(u,f.keep.checked);msg.textContent='';f.reset();L.hidden=true;document.body.classList.remove('v2locked');go('monthly')});
+  if(L.dataset.ready)return;L.dataset.ready='1';L.innerHTML=loginHTML();
+  L.addEventListener('click',ev=>{const v=ev.target.closest('[data-lv]');if(v){const u=(L.querySelector('input[name=u]')||{}).value||'';LV.uid=u.trim();lvGo(v.dataset.lv);return}
+    const b=ev.target.closest('[data-pw]');if(!b)return;const i=L.querySelector(`input[name=${b.dataset.pw}]`);const sh=i.type==='password';i.type=sh?'text':'password';b.innerHTML=sh?EYE:EYEX;b.setAttribute('aria-label',sh?'비밀번호 숨기기':'비밀번호 보기')});
+  L.addEventListener('input',ev=>{const t=ev.target;if(t.name==='ph'){const v=t.value.replace(/[^\d-]/g,'');if(v!==t.value)t.value=v}if(t.name==='bizno'){const v=t.value.replace(/[^\d-]/g,'');if(v!==t.value)t.value=v}});
+  L.addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target,k=f.dataset.lf,g=n=>String((f[n]||{}).value||'').trim();
+    if(k==='login'){const u=g('u'),p=f.p.value;if(!u||!p)return lvErr('아이디와 비밀번호를 넣어 주세요.',f,u?'p':'u');
+      const a=accOf(u);if(!a||h53(u+':'+p,7)!==a.h){f.p.value='';return lvErr('아이디 또는 비밀번호가 맞지 않아요.',f,'p')}
+      authSet(u,f.keep.checked);LV.msg='';LV.uid='';L.hidden=true;L.innerHTML=loginHTML();document.body.classList.remove('v2locked');go('monthly');return}
+    if(k==='signup'){const biz=g('biz'),bn=g('bizno'),nm=g('nm'),ph=g('ph'),em=g('em'),u=g('u'),p=f.p.value,p2=f.p2.value;
+      if(!biz)return lvErr('사업장 이름을 넣어 주세요.',f,'biz');
+      if(!bizOk(bn))return lvErr('사업자등록번호 10자리를 확인해 주세요(예: 217-46-16838).',f,'bizno');
+      if(!nm)return lvErr('담당자 이름을 넣어 주세요.',f,'nm');
+      if(ph&&!/^01\d-?\d{3,4}-?\d{4}$/.test(ph))return lvErr('휴대폰 번호를 확인해 주세요(010으로 시작).',f,'ph');
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(em))return lvErr('이메일 주소 형식을 확인해 주세요.',f,'em');
+      if(!/^[A-Za-z0-9]{4,20}$/.test(u))return lvErr('아이디는 영문·숫자 4~20자로 만들어 주세요.',f,'u');
+      if(accOf(u))return lvErr('이미 있는 아이디예요. 다른 아이디를 써 주세요.',f,'u');
+      if(!pwRule(p))return lvErr('비밀번호는 영문과 숫자를 섞어 8자 이상으로 만들어 주세요.',f,'p');
+      if(p!==p2)return lvErr('비밀번호 확인이 맞지 않아요.',f,'p2');
+      if(!f.agree.checked)return lvErr('개인정보 수집·이용 동의에 체크해 주세요.');
+      const U=users();U[h53(u)]={u,h:h53(u+':'+p,7),name:nm,biz,bizNo:bn.replace(/\D/g,'').replace(/(\d{3})(\d{2})(\d{5})/,'$1-$2-$3'),email:em.toLowerCase(),phone:ph,role:'사업장 관리자',at:new Date().toISOString()};saveUsers(U);
+      LV.uid=u;lvGo('login',`가입했어요. ${u} 아이디로 로그인해 주세요.`,true);return}
+    if(k==='find'){const u=g('u'),em=g('em').toLowerCase();if(!u||!em)return lvErr('아이디와 이메일을 넣어 주세요.',f,u?'em':'u');
+      if(ACC[h53(u)])return lvErr('마스터 계정 비밀번호는 여기서 바꿀 수 없어요. 팀 담당자에게 문의해 주세요.');
+      const a=users()[h53(u)];if(!a||a.email!==em)return lvErr('아이디와 이메일이 맞는 계정이 없어요.',f,'em');
+      LV.rid=u;LV.step=2;LV.msg='';LV.ok=false;L.innerHTML=loginHTML();L.querySelector('input[name=p]').focus();return}
+    if(k==='reset'){const p=f.p.value,p2=f.p2.value;if(!pwRule(p))return lvErr('비밀번호는 영문과 숫자를 섞어 8자 이상으로 만들어 주세요.',f,'p');if(p!==p2)return lvErr('새 비밀번호 확인이 맞지 않아요.',f,'p2');
+      const U=users(),a=U[h53(LV.rid)];if(!a){LV.step=1;return lvGo('forgot','계정을 다시 확인해 주세요.')}a.h=h53(LV.rid+':'+p,7);a.resetAt=new Date().toISOString();saveUsers(U);
+      LV.uid=LV.rid;LV.rid='';LV.step=1;lvGo('login','비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.',true)}});
   setTimeout(()=>{const i=L.querySelector('input[name=u]');if(i)i.focus()},30)}
 
 window.MSV2={go,seed:seedV2,logout,people,batches};
