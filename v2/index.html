@@ -429,7 +429,7 @@ const STD={
  NET_PAY:{label:'실수령액',kind:'total',syn:['실수령액','차인지급액','실지급액','차인지급','실수령','차감지급액','입금액','실지급','netpay','net','takehome']}
 };
 const ORDER=Object.keys(STD);
-const ROLE={name:['성명','이름','사원명','직원명','성함','name','employeename','empname'],id:['사번','사원번호','직원번호','사원코드','empno','employeeno','employeeid','empid'],dept:['부서','부서명','소속'],pos:['직급','직위','position','title'],email:['이메일','email','메일'],phone:['휴대폰','연락처','전화','핸드폰','휴대전화'],birth:['생년월일','생일','dob','dateofbirth','birthdate']};
+const ROLE={name:['성명','이름','사원명','직원명','성함','name','employeename','empname'],id:['사번','사원번호','직원번호','사원코드','empno','employeeno','employeeid','empid'],dept:['부서','부서명','소속'],pos:['직급','직위','position','title'],email:['이메일','email','메일','이메일주소','메일주소','email주소','emailaddress','전자우편','전자메일','e메일','이메일계정'],phone:['휴대폰','연락처','전화','핸드폰','휴대전화','휴대폰번호','휴대전화번호','핸드폰번호','전화번호','연락처휴대폰','휴대번호','핸드폰연락처','mobile','phone','hp','cellphone','mobilephone','phonenumber'],birth:['생년월일','생일','dob','dateofbirth','birthdate']};
 const RATES={nps:0.0475,nhi:0.03595,ltc:0.1314,ei:0.009,tol:0.2,mealFree:200000,year:'2026'}; /* 참고 요율(근로자 부담분). 귀속연도로 아래 표에서 고름 */
 /* [12/07 유경] 귀속연도별 근로자 부담 요율. src: 확인한 근거, 'check'는 확인 필요(기억값)
    국민연금: 국민연금법 제88조③ + 부칙 제4조(2026 4.75%, 2027 5.00% … 2032 6.25%), 2025 이전 4.5%
@@ -719,7 +719,7 @@ function build(){
     let nums=0;mc.forEach(c=>{if(parseNum(row[c.c])!==null)nums++});
     if(nums<3)continue;
     const e={r,name:nm||'(이름 없음)',blank:!nm,dept:rv('dept')?String(row[S.roles.dept]??''):'',id:rv('id')?String(row[S.roles.id]??''):'',
-      email:rv('email')?String(row[S.roles.email]??''):'',phone:rv('phone')?String(row[S.roles.phone]??''):'',birth:rv('birth')?nBirth(row[S.roles.birth]):'',items:{},src:{},unm:{},basis:[],afterTot:sawTot};
+      email:rv('email')?String(row[S.roles.email]??'').trim():'',phone:rv('phone')?(v=>{const d=String(v??'').replace(/\D/g,'');return /^1\d{8,9}$/.test(d)?nPhone('0'+d):/^01\d{8,9}$/.test(d)?nPhone(d):String(v??'').trim()})(row[S.roles.phone]):'',birth:rv('birth')?nBirth(row[S.roles.birth]):'',items:{},src:{},unm:{},basis:[],afterTot:sawTot};
     if(e.birth)e.birthCell=addr(r,S.roles.birth); if(e.id)e.idCell=addr(r,S.roles.id);
     for(const c of mc){
       const v0=parseNum(row[c.c]); if(v0===null)continue;const v=c.basis&&isExcl(c)?v0:S.unit>1?Math.round(v0*S.unit):v0;
