@@ -3829,7 +3829,7 @@ function v2SendList(){if(typeof ezRows!=='function')return '';const rows=ezRows(
      <td style="text-align:right"><button class="v2link" data-act="ezpv" data-r="${e.r}">미리보기</button> <span class="v2note">·</span> <button class="v2link" data-act="ezpdf" data-r="${e.r}">PDF</button></td></tr>`};
   const noMail=sel.filter(r=>!okMail((S.contacts[r.e.r]||{}).email)).length;
   return `<div class="v2card v2send"><div class="v2hd"><h2>받는 사람 ${rows.length}명</h2><span class="sp"></span>${noMail?pill('p-err','메일 주소 확인 '+noMail+'명'):pill('p-ok','메일 주소 모두 있음')}</div>
-   <div class="v2scroll"><table class="v2t"><thead><tr><th style="width:34px"><input type="checkbox" data-v2="chkall" ${sel.length===rows.length&&rows.length?'checked':''} aria-label="모두 고르기"></th><th>이름</th><th>메일 (명세서 받는 곳)</th><th>휴대폰 (알림)</th><th>상태</th><th></th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>
+   <div class="v2scroll"><table class="v2t"><thead><tr><th style="width:34px"><input type="checkbox" data-v2="chkall" ${sel.length===rows.length&&rows.length?'checked':''} aria-label="모두 고르기"></th><th>이름</th><th>메일 (명세서 받는 곳)</th><th>휴대폰 (알림)</th><th>상태</th><th></th></tr></thead><tbody>${rows.slice(0,V2.sendMore?rows.length:5).map(tr).join('')}</tbody></table></div>${rows.length>5?`<div style="text-align:center;margin-top:10px"><button class="v2btn" data-v2="sendmore" aria-expanded="${!!V2.sendMore}">${V2.sendMore?'접기':`더보기 (${rows.length-5}명)`}</button></div>`:''}
    <div class="v2subs" role="radiogroup" aria-label="함께 보낼 알림">${SUBS.map(([k,l,d])=>`<label class="${V2.sub===k?'on':''}"><input type="radio" name="v2sub" value="${k}" ${V2.sub===k?'checked':''}><b>${l}</b><span>${d}</span></label>`).join('')}</div>
    <div class="v2hd" style="margin:12px 0 0"><button class="v2btn" data-act="ezpdfall" ${sel.length?'':'disabled'}>명세서 전체 PDF 받기 (${sel.length}명)</button><span class="sp"></span><span class="v2note">고른 ${sel.length}명</span></div></div>`}
 function v2SendPatch(){if(V2.page!=='send'||typeof scrNow!=='function'||scrNow()!=='send')return;const main=document.getElementById('main');
@@ -3994,7 +3994,7 @@ document.addEventListener('click',ev=>{const n=ev.target.closest('[data-v2nav]')
   const t=ev.target.closest('[data-v2]');if(!t)return;const a=t.dataset.v2;
   if(a==='logout')logout();else if(a==='demo')seedV2();else if(a==='gosend'){go('send');if(typeof navTo==='function')navTo('upload')}
   else if(a==='xlsx')exportPayroll();else if(a==='slipcsv')exportSlips();else if(a==='staffxlsx')exportStaff();
-  else if(a==='batch'){if(!ev.target.closest('button'))openBatch(t.dataset.k)}else if(a==='fails')openFails(t.dataset.k);else if(a==='pickm'){V2.m=t.dataset.m;render()}else if(a==='slipview')slipView(t.dataset.k,t.dataset.i);else if(a==='rescancel')resCancel(t.dataset.k,t.dataset.i,t);
+  else if(a==='batch'){if(!ev.target.closest('button'))openBatch(t.dataset.k)}else if(a==='fails')openFails(t.dataset.k);else if(a==='pickm'){V2.m=t.dataset.m;render()}else if(a==='slipview')slipView(t.dataset.k,t.dataset.i);else if(a==='sendmore'){V2.sendMore=!V2.sendMore;render()}else if(a==='rescancel')resCancel(t.dataset.k,t.dataset.i,t);
   else if(a==='close')modal(null);else if(a==='staffnew')staffForm(null);else if(a==='staffedit')staffForm(people().find(p=>p.key===t.dataset.k));
   else if(a==='staffdel')staffDel(t.dataset.k);else if(a==='staffdelok')staffDelOk(t.dataset.k);
   else if(a==='pg'){V2.pg=Math.max(1,V2.pg+(+t.dataset.d));render()}else if(a==='epg'){V2.epg=Math.max(1,V2.epg+(+t.dataset.d));render()}
