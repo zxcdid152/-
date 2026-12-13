@@ -2734,6 +2734,27 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('[data-act="mpi
 document.addEventListener('dragover',ev=>{const d=$('#drop');if(d){ev.preventDefault();d.classList.add('over')}});
 document.addEventListener('dragleave',ev=>{const d=$('#drop');if(d)d.classList.remove('over')});
 document.addEventListener('drop',ev=>{const d=$('#drop');if(!d)return;ev.preventDefault();d.classList.remove('over');const fs=[...ev.dataTransfer.files];if(fs.length>1)loadFiles(fs);else if(fs[0])loadFile(fs[0])});
+/* [유경 12/13] 급여대장 복사·붙여넣기(Ctrl+V): 캡처한 사진은 사진 인식으로, 엑셀에서 복사한 칸은 글자 그대로(표) 읽음 */
+function pasteStamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getMonth()+1}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`}
+function pastedFiles(cd){if(!cd)return[];const fs=[];
+  [...(cd.items||[])].forEach(it=>{if(it.kind==='file'){const f=it.getAsFile();if(f)fs.push(f)}});
+  if(!fs.length&&cd.files&&cd.files.length)fs.push(...cd.files);
+  /* 엑셀·구글시트에서 칸을 복사하면 그림과 함께 표 글자도 같이 옴 → 글자(정확)를 먼저 씀 */
+  const html=cd.getData&&cd.getData('text/html')||'',txt=cd.getData&&cd.getData('text/plain')||'';
+  const rows=txt.split(/\r?\n/).filter(l=>l.trim()),tabRows=rows.filter(l=>l.includes('\t')).length;
+  if(/<table[\s>]/i.test(html)&&tabRows>=2)return [new File([html],`붙여넣은_표_${pasteStamp()}.html`,{type:'text/html'})];
+  if(!fs.length&&tabRows>=2&&tabRows>=rows.length*.6)return [new File([txt],`붙여넣은_표_${pasteStamp()}.tsv`,{type:'text/tab-separated-values'})];
+  const st=pasteStamp();
+  return fs.map((f,i)=>{if(!/^image\//.test(f.type||''))return f;
+    const ext=((f.type.split('/')[1]||'png').replace('jpeg','jpg').replace(/\+.*/,''));
+    return new File([f],`붙여넣은_사진_${st}${fs.length>1?'_'+(i+1):''}.${ext}`,{type:f.type,lastModified:Date.now()})})}
+document.addEventListener('paste',ev=>{
+  const add=$('#addfile'),up=$('#drop')||$('#file');if(!add&&!up)return; /* 올리기 화면·분석 화면에서만 */
+  const tg=ev.target,cd=ev.clipboardData;
+  if(tg&&(tg.isContentEditable||/^(TEXTAREA|SELECT)$/.test(tg.tagName)||tg.tagName==='INPUT'&&tg.type!=='file'))return; /* 입력칸에 붙여넣는 글자는 그대로 */
+  const fs=pastedFiles(cd);if(!fs.length)return;ev.preventDefault();
+  if(add&&!up)loadFiles(fs,true);else if(fs.length>1)loadFiles(fs);else loadFile(fs[0]);
+});
 /* ================= [재준 12/1] 자버 1차 발표 피드백 반영 =================
    대표님: 소상공인 사장님 화면은 단순하게(첫 화면·마지막 화면 느낌), 오류는 세무사에게 넘기기(토스)만, 모바일 웹,
            랜딩은 액션 하나 + 짧은 설명 + 보안 안내, 정확한 사람에게 발송 · 예약 발송 · 보낸 이력, 업로드한 파일 다시 찾기.
