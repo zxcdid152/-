@@ -4416,7 +4416,7 @@ if(typeof analyze==='function'){const _an=analyze;analyze=function(){const ok=_a
     const v2=!!window.V2,pick=S.emps.filter(e=>v2?S.checked[e.r]!==false:!!S.checked[e.r]).filter(e=>(S.send[e.r]||{}).s!=='완료');
     let r;try{r=await _d.apply(this,arguments)}finally{
       try{const cl=m=>String(m||'').replace(/\s*[\[(（][^\])）]*(차감|잔액|포인트|예치금|balance|point|deposit)[^\])）]*[\])）]/gi,'').trim();
-        let ch0=false;S.emps.forEach(e=>{const x=S.send[e.r];if(x&&x.m&&cl(x.m)!==x.m){x.m=cl(x.m);ch0=true}const sb=(S.v2sub||{})[e.r];if(sb&&sb.m&&cl(sb.m)!==sb.m){sb.m=cl(sb.m);ch0=true}});if(ch0)try{render()}catch(_){}
+        const poor=m=>/잔액|예치금|포인트|balance/i.test(String(m||''));let ch0=false;S.emps.forEach(e=>{const s0=(S.v2sub||{})[e.r];if(s0&&s0.s==='실패'&&poor(s0.m)){delete S.v2sub[e.r];ch0=true}});S.emps.forEach(e=>{const x=S.send[e.r];if(x&&x.m&&cl(x.m)!==x.m){x.m=cl(x.m);ch0=true}const sb=(S.v2sub||{})[e.r];if(sb&&sb.m&&cl(sb.m)!==sb.m){sb.m=cl(sb.m);ch0=true}});if(ch0)try{render()}catch(_){}
         const list=[];let okN=0;
         pick.forEach(e=>{const x=S.send[e.r]||{},c=S.contacts[e.r]||{},ch=(S.chan||{})[e.r]||'';
           if(x.s==='완료'||x.s==='예약'){okN++;const sb=(S.v2sub||{})[e.r];if(sb&&sb.s==='실패')list.push({name:e.name,what:(sb.ch==='알림톡'?'카카오톡':'문자')+' 알림 실패 (메일은 보냄)',why:sb.m||'알림을 보내지 못했어요'});return}
