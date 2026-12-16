@@ -3678,8 +3678,30 @@ function monthlyHTML(){const cos=companies().filter(c=>ledgerList().some(r=>nCo(
     <div class="v2scroll"><table class="v2t"><thead><tr><th>No</th><th>이름</th><th>부서</th><th class="n">기본급</th><th class="n">수당 등</th><th class="n">지급총액</th><th class="n">4대보험</th><th class="n">소득세·지방세</th><th class="n">공제총액</th><th class="n">실수령액</th><th>발송</th></tr></thead>
      <tbody>${rows||`<tr><td colspan="11" class="v2empty">검색한 직원이 없어요</td></tr>`}</tbody>
      <tfoot><tr><td colspan="3">합계 ${emps.length}명</td><td class="n">${wn(emps.reduce((s,e)=>s+it(e,['EARN_BASE']),0))}</td><td class="n">${wn(tot('gross')-emps.reduce((s,e)=>s+it(e,['EARN_BASE']),0))}</td><td class="n">${wn(tot('gross'))}</td><td class="n">${wn(emps.reduce((s,e)=>s+it(e,INS),0))}</td><td class="n">${wn(emps.reduce((s,e)=>s+it(e,TAX),0))}</td><td class="n">${wn(tot('ded'))}</td><td class="n">${wn(tot('net'))}</td><td></td></tr></tfoot></table></div></div>
-   <div class="v2hd" style="margin:8px 0 2px"><h2 style="font-size:15px">추이와 상세 분석</h2><span class="v2note">버전1 월별 관리 화면</span></div>
+   ${v2SevHTML(r,recs)}
   </div>`}
+/* 이번 달 퇴직하면 퇴직금 (v2 양식, 12/16 유경: 버전1 전체 기록 대신 이것만 남김). 계산은 버전1 sevPanel과 같음:
+   근로자퇴직급여 보장법 제8조 — 계속근로 1년에 30일분 평균임금, 평균임금 = 퇴직 전 3개월 지급합계 ÷ 그 기간 총일수. 고른 달 말일 퇴직 가정.
+   입사일은 버전1과 같은 HIRE(localStorage msdd-hire-v1)·data-hire 입력을 씀. */
+function v2SevHTML(r,recs){if(typeof HIRE==='undefined'||typeof hireK!=='function')return '';
+  const [y,m]=r.month.split('-').map(Number),retire=new Date(y,m,1);
+  const win=[0,1,2].map(k=>{const d=new Date(y,m-1-k,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}),days=mm=>{const [a,b]=mm.split('-').map(Number);return new Date(a,b,0).getDate()};
+  let tot=0,done=0;
+  const rows=(r.emps||[]).map((e,i)=>{const k=hireK(r.company,e),h=HIRE[k]||'';let yrs='<span class="v2note">-</span>',avgT='<span class="v2note">-</span>',out='<span class="v2note">입사일을 넣으면 계산돼요</span>';
+    const got=win.map(mm=>{const x=recs.find(q=>q.month===mm);const z=x&&(x.emps||[]).find(q=>q.name===e.name&&(!q.birth||!e.birth||q.birth===e.birth));return z?{mm,g:+z.gross||0}:null}).filter(Boolean);
+    if(h){const cd=Math.round((retire-new Date(h+'T00:00:00'))/86400000);
+      if(isNaN(cd)||cd<=0)out=pill('p-err','입사일 확인');
+      else if(cd<365){yrs=cd+'일';out=pill('p-no','1년 미만 · 퇴직금 없음')}
+      else{const t=got.reduce((a,x)=>a+x.g,0),dd=got.reduce((a,x)=>a+days(x.mm),0),avg=dd?t/dd:0,sev=Math.round(avg*30*cd/365/10)*10;tot+=sev;done++;
+        yrs=(cd/365).toFixed(1)+'년';avgT=wn(Math.round(avg))+'원'+(got.length<3?`<div class="v2note">최근 ${got.length}개월로 계산</div>`:'');out=`<b>${wn(sev)}원</b>`}}
+    return `<tr><td>${i+1}</td><td><div class="nm"><i>${esc(ini(e.name))}</i>${esc(e.name)}</div></td><td>${esc(e.dept||'-')}</td>
+      <td><input class="v2in" type="date" data-hire="${esc(k)}" value="${esc(h)}" max="${r.month}-28" aria-label="${esc(e.name)} 입사일" style="padding:6px 10px"></td>
+      <td class="n">${yrs}</td><td class="n">${avgT}</td><td class="n">${out}</td></tr>`}).join('');
+  return `<div class="v2card"><div class="v2hd"><h2>이번 달 퇴직하면 퇴직금</h2><span class="v2note">추정 · ${mL(r.month)} 말일 퇴직 가정 · 입사일은 이 브라우저에만 저장돼요</span></div>
+    <div class="v2scroll"><table class="v2t"><thead><tr><th>No</th><th>이름</th><th>부서</th><th>입사일</th><th class="n">근속</th><th class="n">1일 평균임금</th><th class="n">퇴직금 (추정)</th></tr></thead>
+     <tbody>${rows||`<tr><td colspan="7" class="v2empty">직원이 없어요</td></tr>`}</tbody>
+     <tfoot><tr><td colspan="6">계산된 직원 ${done}명 합계</td><td class="n">${done?wn(tot)+'원':'-'}</td></tr></tfoot></table></div>
+    <div class="v2note" style="margin-top:10px">최근 3개월 지급총액 기준 법정 최소액 추정이에요. 상여·연차수당 가산, 통상임금 비교, 주 15시간 미만 근로자 제외는 반영하지 않아 확인이 필요해요.</div></div>`}
 function exportPayroll(){const r=ledRec(companies().find(c=>c.k===V2.co)?.name||'',V2.m);if(!r||typeof XLSX==='undefined')return;
   const keys=[...new Set(r.emps.flatMap(e=>Object.keys(e.items||{})))].filter(k=>STD[k]&&STD[k].kind!=='total').sort((a,b)=>ORDER.indexOf(a)-ORDER.indexOf(b));
   const aoa=[['이름','부서',...keys.map(k=>STD[k].label),'지급총액','공제총액','실수령액','발송']].concat(r.emps.map(e=>[e.name,e.dept||'',...keys.map(k=>(e.items||{})[k]||0),e.gross,e.ded,e.net,sentStatus(r.company,r.month,e.name,e.birth).t]));
@@ -4055,7 +4077,7 @@ render=function(){if(!authOk()){drawLogin();return}
   const main=document.getElementById('main'),fl=(V2.flash?`<div class="v2card" style="padding:11px 16px;margin-bottom:16px;background:#ebfbee;border-color:#b2f2bb;color:#2b8a3e;font-weight:600" role="status">${esc(V2.flash)}</div>`:'')+(V2.warn&&V2.page==='send'?`<div class="v2card" style="padding:11px 16px;margin-bottom:16px;background:#fff5f5;border-color:#ffc9c9;color:#c92a2a;font-weight:600" role="alert">${esc(V2.warn)}</div>`:'');
   if(V2.page==='slips')main.innerHTML=fl+slipsHTML();
   else if(V2.page==='staff')main.innerHTML=fl+staffHTML();
-  else if(V2.page==='monthly'){const w=main.querySelector('.ezwide')||main;w.insertAdjacentHTML('afterbegin',fl+monthlyHTML())}
+  else if(V2.page==='monthly')main.innerHTML=fl+monthlyHTML();/* 12/16 유경: 버전1 월별 관리(전체 기록·그래프·표)는 빼고 v2 화면 + 퇴직금만 */
   else{v2SendPatch();if(fl)main.insertAdjacentHTML('afterbegin',fl)}
   try{sessionStorage.setItem('msdd-v2-page',V2.page)}catch(_){}
 };
