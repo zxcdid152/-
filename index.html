@@ -3324,7 +3324,7 @@ render();
   const _doSend=doSend;
   doSend=async function(){if(!LIVE.on){await _doSend();if(LIVE.cfg)S.emps.forEach(e=>{const x=S.send[e.r];if(x&&x.s==='완료'&&!x.m)x.m='시연 발송이에요. 실제로 보내려면 위의 “실제로 보내기”를 켜 주세요'});render();return}if(S.sending)return;
     const sel=S.emps.filter(e=>S.checked[e.r]&&(S.send[e.r]||{}).s!=='완료');
-    if(sel.length&&!confirm(`${sel.length}명에게 실제로 문자·메일을 보냅니다. 받는 사람 번호와 주소가 맞는지 확인하셨나요?`))return;S.sending=true;
+    /* 2026-12-16 유경: 실제 발송 확인 창 없앰 */S.sending=true;
     for(const e of sel){S.send[e.r]={s:'발송 중'};render();
       const ch=chLabel(chOf(e.r)),t=new Date().toLocaleTimeString('ko-KR',{hour12:false});
       if(needPick()){S.send[e.r]={s:'보류',m:'표 선택 미확정 → 2단계에서 표를 확정하세요'};S.logs.push(`${t}  ${e.name}  보류 — 표 선택 미확정`);render();continue}
