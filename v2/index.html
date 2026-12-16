@@ -3505,6 +3505,9 @@ body.v2 .livesw label>span>br,body.v2 .livesw label>span>span.muted,body.v2 .liv
 #v2login label{display:grid;gap:8px;font-size:13.5px;font-weight:600;color:#2a3140;margin-bottom:20px}
 #v2login input[type=text],#v2login input[type=password]{font:inherit;font-size:15px;padding:14px 15px;border:1px solid #d7dce5;border-radius:9px;color:#141a26;background:#fff;width:100%;box-sizing:border-box}
 #v2login input::placeholder{color:#a3aab7}
+#v2login .v2mail{min-width:0;flex-wrap:nowrap;gap:6px}#v2login .v2mail .v2ml{flex:1 1 0;width:0}#v2login .v2mail .at{color:#8a94a6}
+#v2login .v2mail .v2md{flex:0 0 205px;max-width:none;font:inherit;font-size:15px;padding:13px 10px;border:1px solid #d7dce5;border-radius:9px;background:#fff;color:#141a26}
+#v2login .v2mail:has(.v2mc:not([hidden])){flex-wrap:wrap}#v2login .v2mail .v2mc{flex:1 1 100%}
 #v2login input:focus{outline:3px solid #d7e8fa;border-color:#2f8fd6}
 #v2login .pw{position:relative}#v2login .pw button{all:unset;cursor:pointer;position:absolute;right:12px;top:50%;transform:translateY(-50%);width:28px;height:28px;display:grid;place-items:center;color:#6b7385;border-radius:6px}
 #v2login .pw button:focus-visible{outline:2px solid #2f8fd6}#v2login .pw svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -4079,7 +4082,7 @@ function loginHTML(){const head=(btn,act)=>`<header class="hd"><div class="lg"><
     <label>사업자등록번호 *<input type="text" name="bizno" inputmode="numeric" maxlength="12" placeholder="000-00-00000" required></label>
     <label>담당자 이름 *<input type="text" name="nm" maxlength="20" required></label>
     <label>휴대폰<input type="text" name="ph" inputmode="numeric" maxlength="13" placeholder="010-0000-0000"></label></div>
-    <label>이메일 *<input type="text" name="em" inputmode="email" autocomplete="email" placeholder="비밀번호를 찾을 때 써요" required></label>
+    <label>이메일 * <span style="font-weight:400;color:#8a94a6;font-size:12.5px">비밀번호를 찾을 때 써요</span>${mailPick('','signup','<input type="hidden" class="v2mh" name="em" value="">')}</label>
     <label>아이디 *<input type="text" name="u" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="20" placeholder="영문·숫자 4~20자" required></label>
     <div class="g2"><label>비밀번호 *${pwIn('p','new-password','영문+숫자 8자 이상')}</label><label>비밀번호 확인 *${pwIn('p2','new-password','한 번 더')}</label></div>
     <div class="row"><label><input type="checkbox" name="agree"> 개인정보 수집·이용에 동의해요 (시연용)</label></div>
@@ -4121,6 +4124,8 @@ function drawLogin(){let L=document.getElementById('v2login');
       if(!bizOk(bn))return lvErr('사업자등록번호 10자리를 확인해 주세요(예: 217-46-16838).',f,'bizno');
       if(!nm)return lvErr('담당자 이름을 넣어 주세요.',f,'nm');
       if(ph&&!/^01\d-?\d{3,4}-?\d{4}$/.test(ph))return lvErr('휴대폰 번호를 확인해 주세요(010으로 시작).',f,'ph');
+      if(!em){lvErr('이메일을 넣어 주세요.');const x=f.querySelector('.v2ml');if(x)x.focus();return}
+      if(!em.includes('@')){lvErr('메일 종류(네이버·지메일 등)를 골라 주세요.');const x=f.querySelector('.v2md');if(x)x.focus();return}
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(em))return lvErr('이메일 주소 형식을 확인해 주세요.',f,'em');
       if(!/^[A-Za-z0-9]{4,20}$/.test(u))return lvErr('아이디는 영문·숫자 4~20자로 만들어 주세요.',f,'u');
       if(accOf(u))return lvErr('이미 있는 아이디예요. 다른 아이디를 써 주세요.',f,'u');
