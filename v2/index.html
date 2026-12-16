@@ -4491,4 +4491,9 @@ if(typeof analyze==='function'){const _an=analyze;analyze=function(){const ok=_a
     if(t.dataset.act==='v2asksms')sendSms(t);else okGo()});
 })();
 </script>
+<script>
+/* 2026-12-16 유경: 시연 때는 생년월일을 묻지 않음. 대장에 생년월일·사번이 없으면 성명만으로 직원을 특정(명세서에는 이름만) → 확인 화면의 "생년월일 6자리" 칸·보류가 생기지 않음.
+   되돌리려면 이 script 덩어리만 지우면 됨 */
+(function(){if(typeof idOf!=='function')return;const _id=idOf;idOf=function(e){return _id.apply(this,arguments)||{txt:'',src:'성명으로 특정(생년월일 입력 생략)',weak:true}};})();
+</script>
 </body></html>
