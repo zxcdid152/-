@@ -3375,7 +3375,9 @@ render();
     if(S.sending)return _d.apply(this,arguments);
     const v2=!!window.V2,pick=S.emps.filter(e=>v2?S.checked[e.r]!==false:!!S.checked[e.r]).filter(e=>(S.send[e.r]||{}).s!=='완료');
     let r;try{r=await _d.apply(this,arguments)}finally{
-      try{const list=[];let okN=0;
+      try{const cl=m=>String(m||'').replace(/\s*[\[(（][^\])）]*(차감|잔액|포인트|예치금|balance|point|deposit)[^\])）]*[\])）]/gi,'').trim();
+        let ch0=false;S.emps.forEach(e=>{const x=S.send[e.r];if(x&&x.m&&cl(x.m)!==x.m){x.m=cl(x.m);ch0=true}const sb=(S.v2sub||{})[e.r];if(sb&&sb.m&&cl(sb.m)!==sb.m){sb.m=cl(sb.m);ch0=true}});if(ch0)try{render()}catch(_){}
+        const list=[];let okN=0;
         pick.forEach(e=>{const x=S.send[e.r]||{},c=S.contacts[e.r]||{},ch=(S.chan||{})[e.r]||'';
           if(x.s==='완료'||x.s==='예약'){okN++;const sb=(S.v2sub||{})[e.r];if(sb&&sb.s==='실패')list.push({name:e.name,what:(sb.ch==='알림톡'?'카카오톡':'문자')+' 알림 실패 (메일은 보냄)',why:sb.m||'알림을 보내지 못했어요'});return}
           const em=String(c.email||'').trim(),mailCh=ch!=='문자'&&ch!=='알림톡'&&ch!=='sms'&&ch!=='kakao',why=mailCh&&(!x.m||/이메일 주소 없음/.test(x.m))?(!em?'메일 주소가 없어요':!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(em)?'메일 주소 형식이 맞지 않아요 ('+em+')':x.m||'보내지 못했어요'):x.m||(!em&&!c.phone?'연락처가 없어요':'보내지 못했어요');

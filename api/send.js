@@ -270,7 +270,7 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
           body: JSON.stringify({ messages: [message], scheduledDate: at })
         });
         const d = await r.json().catch(() => ({})), fl = (d && d.failedMessageList) || [];
-        if (!r.ok || fl.length) { const m = String((fl[0] && (fl[0].statusMessage || fl[0].statusCode)) || d.errorMessage || d.statusMessage || r.status);
+        if (!r.ok || fl.length) { const m = cleanSol(String((fl[0] && (fl[0].statusMessage || fl[0].statusCode)) || d.errorMessage || d.statusMessage || r.status));
           return json(502, { error: /허용 IP|IP/.test(m) && !proxyUrl(env) ? '문자 예약 실패: 솔라피는 고정 IP에서만 문자를 보낼 수 있어요' : '문자 예약 실패: ' + m }); }
         const gid = (d.groupInfo && (d.groupInfo.groupId || d.groupInfo._id)) || d.groupId || '';
         return json(200, { ok: true, id: gid, scheduled: at, mms: message.type === 'MMS', ...(mmsNote ? { note: mmsNote } : {}) });
@@ -280,12 +280,14 @@ export function makeHandlers(env = process.env, fetchImpl = (...a) => fetch(...a
         body: JSON.stringify({ message })
       });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok || (d.statusCode && !/^(2000|3000|4000)$/.test(String(d.statusCode)))) { const m = String(d.errorMessage || d.statusMessage || r.status);
+      if (!r.ok || (d.statusCode && !/^(2000|3000|4000)$/.test(String(d.statusCode)))) { const m = cleanSol(String(d.errorMessage || d.statusMessage || r.status));
         return json(502, { error: /허용 IP|IP/.test(m) && !proxyUrl(env) ? '문자 발송 실패: 솔라피는 고정 IP에서만 문자를 보낼 수 있어요. 운영진이 고정 IP 프록시(SMS_PROXY_URL)를 설정해야 해요' : (ch === 'alimtalk' ? '카카오톡 발송 실패: ' : '문자 발송 실패: ') + m }); }
       return json(200, { ok: true, id: d.messageId || d.groupId || '', mms: message.type === 'MMS', ...(mmsNote ? { note: mmsNote } : {}) });
     }
   };
 }
+/* 솔라피 오류 뒤에 붙는 내부 정보([차감금액: 45, 보유잔액: 0, 보유포인트: 10, 보유예치금: 0] 등)는 화면에 보이지 않게 뺀다 */
+function cleanSol(m) { return String(m || '').replace(/\s*[\[(（][^\])）]*(차감|잔액|포인트|예치금|balance|point|deposit)[^\])）]*[\])）]/gi, '').trim(); }
 const h = makeHandlers();
 const wrap = fn => async req => { try { return await fn(req); } catch (e) { return json(500, { error: '서버 오류: ' + ((e && e.message) || e) }); } };
 export const GET = wrap(h.GET), POST = wrap(h.POST);
