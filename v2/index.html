@@ -3090,8 +3090,7 @@ const CB_STAFF=[{name:'변재준',role:'대표 세무사',tel:'010-8288-5972',ph
 function cbCall(){const c=cbCos().find(x=>x.k===cbCoKey());
   const pc=x=>{const n=x.tel.replace(/-/g,'');return `<div class="cbstaff"><img src="${x.ph}" alt="${esc(x.name)} ${esc(x.role)} 사진" width="64" height="64"><div class="cbsi"><b>${esc(x.name)}</b> <span>${esc(x.role)}</span><div class="cbtelno">${x.tel}</div></div>
     <div class="cbtelbtns cb2"><button class="btn pri" data-act="cbsms" data-tel="${n}" data-who="${esc(x.name+' '+x.role)}">문자 보내기</button><button class="btn" data-act="cbcopy" data-tel="${x.tel}">번호 복사</button></div></div>`};
-  return `<div class="cbcard"><div class="cbch"><b>${esc(CB_OFFICE)}</b><span>담당 세무·노무사무소${c?' · '+esc(c.name):''}</span></div>${CB_STAFF.map(pc).join('')}
-   <div class="cbnote">문자 보내기를 누르면 여기서 바로 문자를 써서 보낼 수 있어요. 말로 불러 줘도 받아 적어요.</div></div>`}
+  return `<div class="cbcard"><div class="cbch"><b>${esc(CB_OFFICE)}</b><span>담당 세무·노무사무소${c?' · '+esc(c.name):''}</span></div>${CB_STAFF.map(pc).join('')}</div>`}
 function cbHello(){cbBubble('bot',`<b>무엇을 도와드릴까요?</b><br>직원 명세서 찾기를 누르고 사업자등록번호나 상호를 적으면, 그 사업장 직원의 명세서와 월별 기록을 모아 보여 드려요.${CB_MENU()}`)}
 /* 1) 직원 한눈에 */
 function cbPerson(p){const ms=p.months,mx=Math.max(1,...ms.map(x=>x.net||0)),sent=SENT.filter(x=>normCo(x.co)===normCo(p.co)&&x.name===p.name&&(!p.birth||!x.b6||x.b6===p.birth));
