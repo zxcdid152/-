@@ -242,7 +242,7 @@ table.led{width:100%;border-collapse:collapse;font-size:13.5px}table.led th,tabl
 .ezwide{max-width:1240px;margin:0 auto}.ezwide>.eztop{max-width:none}.ez{max-width:680px;margin:0 auto;display:grid;gap:12px;padding-bottom:84px}.ezc{padding:14px}.ezc.warnc{border-color:var(--warn)}.ezhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:15px}
 .ezsum{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ezs{border-radius:16px;padding:14px;border:1.5px solid var(--line);display:grid}.ezs b{font-size:28px;font-family:var(--mono);font-weight:500}.ezs.ok{border-color:var(--go);background:var(--go-bg)}.ezs.ok b{color:var(--go)}.ezs.bad{border-color:var(--err);background:var(--err-bg)}.ezs.bad b{color:var(--err)}
 .ezrow{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px dotted var(--line);font-size:13.5px}.ezin{display:inline-flex;gap:4px;align-items:center;margin:2px 6px 2px 0}
-.ezwho{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between}.seg{display:inline-flex;gap:4px;flex-wrap:wrap}
+.ezbook{font-size:13.5px;padding:7px 14px;font-weight:600}.ezwho{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between}.seg{display:inline-flex;gap:4px;flex-wrap:wrap}
 .ezlist{display:grid;gap:8px;margin-top:8px}.ezp{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--surface)}.ezp>.muted{flex:1}.ezp.bad{display:block;border-color:var(--err);margin-top:8px}.ezp.send{display:grid;gap:6px}.ezp.done{border-color:var(--ok)}
 .ezpn{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.ezwhy{margin:6px 0;padding-left:18px;font-size:13px}.ezwhy li{margin:2px 0}.ezpa,.ezct{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .ezbtns{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:10px}.btn.big{padding:12px 16px;font-size:15px;border-radius:12px;text-align:center;text-decoration:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:48px}.btn.big small{font-size:11.5px;opacity:.8;font-weight:400}
@@ -2900,8 +2900,8 @@ function ezSendView(){const rows=ezRows().filter(r=>r.ok),sel=rows.filter(r=>S.c
       ${bad?`<span class="pill err">${esc(bad)}</span>`:''}${!k.b6&&!k.p4?'<span class="pill warn">본인 확인 정보 없음</span>':''}</div>
      <div class="ezst"><button class="btn sm" data-act="ezpdf" data-r="${e.r}" title="이 직원 급여명세서 PDF 받기">PDF</button> <span class="pill ${st.s==='완료'?'ok':st.s==='실패'||st.s==='보류'?'err':st.s==='예약'?'info':'warn'}">${st.s==='완료'?'보냄':st.s}</span>${st.m?` <span class="muted" style="font-size:12px">${esc(st.m)}</span>`:''} <button class="btn sm pvbtn" data-act="ezpv" data-r="${e.r}" title="이 직원이 받는 모습">미리보기</button></div></div>`};
   const e0=(rows.find(r=>r.e.r===S.pvR)||rows[0]||{}).e;
-  return `${ezHead()}<div class="card ezc"><div class="ezwho"><b>연락처</b><span class="muted" style="font-size:12.5px">자동 연결 ${cnt.auto} · 확인 ${cnt.check} · 없음 ${cnt.none}</span></div>
-    <div class="muted" style="font-size:12px">${esc(EZ.msg||S.bookMsg||'')}</div><div style="margin-top:6px"><label class="btn sm" style="cursor:pointer">직원 명부 불러오기<input id="bookfile" type="file" accept=".xlsx,.xls,.csv" hidden></label></div>
+  return `${ezHead()}<div class="card ezc"><div class="ezwho"><span style="display:inline-flex;align-items:center;gap:10px"><b>연락처</b><label class="btn ezbook" style="cursor:pointer">직원 명부 불러오기<input id="bookfile" type="file" accept=".xlsx,.xls,.csv" hidden></label></span><span class="muted" style="font-size:12.5px">자동 연결 ${cnt.auto} · 확인 ${cnt.check} · 없음 ${cnt.none}</span></div>
+    ${EZ.msg||S.bookMsg?`<div class="muted" style="font-size:12px;margin-top:6px">${esc(EZ.msg||S.bookMsg||'')}</div>`:''}
     ${gone.length?`<p class="pill warn ezfixed">지난달(${esc(mLabel(prev.payMonth))})엔 있었는데 이번 대장에 없는 직원: ${esc(gone.map(x=>x.name).join(', '))} — 퇴사인지 확인하세요</p>`:''}</div>
    <div class="ezlist">${rows.map(person).join('')}</div>
    <div class="bulk"><span class="whenb"><button class="btn sm pdfallb" data-act="ezpdfall" ${sel.length?'':'disabled'}>명세서 전체 PDF 받기 (${sel.length}명)</button></span><span class="bulkr"><span class="muted">체크된 ${sel.length}명</span><div class="bulkwrap"><div class="bulkrow"><button class="btn sm pri" data-act="ezall" data-k="${EZ.bulkCh||'알림톡'}" ${sel.length&&!S.sending?'':'disabled'}>모두 ${BULKL[EZ.bulkCh||'알림톡']} 보내기</button><button class="btn sm pri chevb ${EZ.bulk?'open':''}" data-act="ezbulk" aria-label="보낼 방법 고르기" aria-expanded="${!!EZ.bulk}" ${sel.length&&!S.sending?'':'disabled'}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></button></div>${EZ.bulk?`<div class="bulkm" role="menu">${['알림톡','문자','이메일'].map(k=>`<button role="menuitemradio" aria-checked="${(EZ.bulkCh||'알림톡')===k}" class="${(EZ.bulkCh||'알림톡')===k?'on':''}" data-act="ezbulkpick" data-k="${k}">모두 ${BULKL[k]} 보내기</button>`).join('')}</div>`:''}</div></span></div>
@@ -3452,11 +3452,12 @@ body.v2 .ezwide>.v2pg{margin-bottom:14px}
 body.v2 .ez.v2ez{max-width:1080px;padding-bottom:120px}
 .v2send .v2t td{vertical-align:top;white-space:normal}.v2send .v2t td .nm{white-space:nowrap}
 .v2ct{width:100%;min-width:170px}.v2ct.bad{border-color:#e03131;background:#fff5f5}.v2ct.empty{border-color:#f0a8a8}
-.v2mail{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:260px}.v2mail .v2ml{flex:1 1 90px;width:90px}.v2mail .at{color:var(--v2sub,#8a94a6);font-weight:600}
-.v2mail .v2md{flex:0 0 auto;max-width:170px;padding-right:6px}.v2mail .v2mc{flex:1 1 100%}.v2mail .v2mc[hidden]{display:none}
+.v2mail{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;min-width:300px}.v2mail .v2ml{flex:1 1 90px;width:90px}.v2mail .at{color:var(--v2sub,#8a94a6);font-weight:600}
+.v2dom{position:relative;flex:0 0 165px;display:flex}.v2dom .v2md{width:100%}.v2dom .v2mc,.v2dom .v2mb{display:none}.v2dom.own .v2md{display:none}.v2dom.own .v2mc{display:block;width:100%;padding-right:30px}
+.v2dom.own .v2mb{display:block;position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:#5b6578;font-size:13px;cursor:pointer;padding:4px 6px;border-radius:6px}.v2dom .v2mb:hover{background:#eef2f7}
 .bad>.v2mail .v2in{border-color:#e03131;background:#fff5f5}.empty>.v2mail .v2ml{border-color:#f0a8a8}
-.fg label .v2mail{margin-top:4px;min-width:0}.fg .v2mail .v2ml{width:0!important;flex:1 1 60px}.fg .v2mail .v2md{width:132px!important;flex:0 0 132px}.fg .v2mail .v2mc{width:100%!important}
-.v2send .v2t td:last-child{white-space:nowrap}.v2mail .v2md{max-width:160px}
+.fg label .v2mail{margin-top:4px;min-width:0}.fg .v2mail .v2ml{width:0!important;flex:1 1 60px}.fg .v2dom{flex:0 0 140px}.fg .v2dom .v2md,.fg .v2dom .v2mc{width:100%!important}.v2dom:not(.own) .v2mc,.v2dom:not(.own) .v2mb,.v2dom.own .v2md{display:none!important}
+.v2send .v2t td:last-child{white-space:nowrap}
 .v2fe{font-size:11.5px;color:#c92a2a;min-height:0;margin-top:3px}
 .v2send tr.v2done td{background:#f8fdf9}
 .v2subs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
@@ -3506,8 +3507,8 @@ body.v2 .livesw label>span>br,body.v2 .livesw label>span>span.muted,body.v2 .liv
 #v2login input[type=text],#v2login input[type=password]{font:inherit;font-size:15px;padding:14px 15px;border:1px solid #d7dce5;border-radius:9px;color:#141a26;background:#fff;width:100%;box-sizing:border-box}
 #v2login input::placeholder{color:#a3aab7}
 #v2login .v2mail{min-width:0;flex-wrap:nowrap;gap:6px}#v2login .v2mail .v2ml{flex:1 1 0;width:0}#v2login .v2mail .at{color:#8a94a6}
-#v2login .v2mail .v2md{flex:0 0 205px;max-width:none;font:inherit;font-size:15px;padding:13px 10px;border:1px solid #d7dce5;border-radius:9px;background:#fff;color:#141a26}
-#v2login .v2mail:has(.v2mc:not([hidden])){flex-wrap:wrap}#v2login .v2mail .v2mc{flex:1 1 100%}
+#v2login .v2dom{flex:0 0 205px}#v2login .v2mail .v2md{width:100%;font:inherit;font-size:15px;padding:13px 10px;border:1px solid #d7dce5;border-radius:9px;background:#fff;color:#141a26}
+#v2login .v2dom.own .v2mc{padding-right:34px}
 #v2login input:focus{outline:3px solid #d7e8fa;border-color:#2f8fd6}
 #v2login .pw{position:relative}#v2login .pw button{all:unset;cursor:pointer;position:absolute;right:12px;top:50%;transform:translateY(-50%);width:28px;height:28px;display:grid;place-items:center;color:#6b7385;border-radius:6px}
 #v2login .pw button:focus-visible{outline:2px solid #2f8fd6}#v2login .pw svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -3853,26 +3854,31 @@ const fmtTel=v=>{const d=telDigits(v);if(!d)return '';if(d.length<4)return d;
 const telMsg=v=>{const d=telDigits(v);return !/^01/.test(d)?'010으로 시작하는 휴대폰 번호를 넣어 주세요':d.length<10||(d.startsWith('010')&&d.length<11)?'번호 자리가 모자라요':'휴대폰 번호를 확인해 주세요'};
 const MAILDOM=[['naver.com','네이버'],['gmail.com','지메일'],['daum.net','다음'],['hanmail.net','한메일'],['kakao.com','카카오'],['nate.com','네이트'],['outlook.com','아웃룩'],['hotmail.com','핫메일'],['icloud.com','아이클라우드']];
 V2.mdom=V2.mdom||{};
-function mailPick(em,key,hidden){em=String(em||'').trim();const i=em.indexOf('@');let loc=i>=0?em.slice(0,i):em,dom=i>=0?em.slice(i+1):(V2.mdom[key]||'');
-  const known=MAILDOM.some(([d])=>d===dom.toLowerCase()),own=i>=0?!!dom&&!known:V2.mdom[key]==='*',sv=own?'*':dom.toLowerCase();
+/* 메일 칸 = [아이디] @ [메일 종류]. 종류에서 "직접 입력"을 고르면 그 자리가 바로 글자 칸으로 바뀜(▾ 누르면 목록으로 돌아감) */
+function mailPick(em,key,hidden){em=String(em||'').trim();const i=em.indexOf('@');let loc=i>=0?em.slice(0,i):em,dom=i>=0?em.slice(i+1):'';
+  const lst=(V2.mview||{})[key]==='list',known=MAILDOM.some(([d])=>d===dom.toLowerCase()),own=lst?false:i>=0?!!dom&&!known:V2.mdom[key]==='*',sv=lst?'':own?'*':i>=0?dom.toLowerCase():(V2.mdom[key]||'');
   return `<div class="v2mail" data-mk="${esc(key)}">${hidden}<input class="v2in v2ml" type="text" inputmode="email" autocomplete="off" value="${esc(loc)}" placeholder="메일 아이디" aria-label="메일 아이디"><span class="at">@</span>
-   <select class="v2in v2md" aria-label="메일 종류"><option value="" ${sv===''?'selected':''}>메일 종류 선택</option>${MAILDOM.map(([d,n])=>`<option value="${d}" ${sv===d?'selected':''}>${n} (${d})</option>`).join('')}<option value="*" ${sv==='*'?'selected':''}>직접 입력</option></select>
-   <input class="v2in v2mc" type="text" inputmode="email" autocomplete="off" value="${esc(own&&dom!=='*'?dom:'')}" placeholder="예: company.co.kr" aria-label="메일 주소 뒷부분 직접 입력" ${own?'':'hidden'}></div>`}
-function mailVal(box){const loc=box.querySelector('.v2ml').value.trim(),sv=box.querySelector('.v2md').value,dom=sv==='*'?box.querySelector('.v2mc').value.trim().replace(/^@/,''):sv;
+   <span class="v2dom ${own?'own':''}"><select class="v2in v2md" aria-label="메일 종류"><option value="" ${sv===''?'selected':''}>메일 종류 선택</option>${MAILDOM.map(([d,n])=>`<option value="${d}" ${sv===d?'selected':''}>${n} (${d})</option>`).join('')}<option value="*" ${sv==='*'?'selected':''}>직접 입력</option></select>
+   <input class="v2in v2mc" type="text" inputmode="email" autocomplete="off" value="${esc(own?dom:'')}" placeholder="직접 입력 (예: company.co.kr)" aria-label="메일 주소 뒷부분 직접 입력"><button type="button" class="v2mb" title="메일 종류 목록에서 고르기" aria-label="메일 종류 목록에서 고르기">▾</button></span></div>`}
+function mailVal(box){const loc=box.querySelector('.v2ml').value.trim(),own=box.querySelector('.v2dom').classList.contains('own'),dom=own?box.querySelector('.v2mc').value.trim().replace(/^@/,''):box.querySelector('.v2md').value;
   return loc?(dom?loc+'@'+dom:loc):''}
-function mailSync(box,commit){const h=box.querySelector('.v2mh');if(!h)return;h.value=mailVal(box);V2.mdom[box.dataset.mk]=box.querySelector('.v2md').value==='*'?'*':box.querySelector('.v2md').value;
+function mailSync(box,commit){const h=box.querySelector('.v2mh');if(!h)return;h.value=mailVal(box);V2.mdom[box.dataset.mk]=box.querySelector('.v2dom').classList.contains('own')?'*':box.querySelector('.v2md').value;
   if(commit&&h.dataset.ct)h.dispatchEvent(new Event('change',{bubbles:true}))}
+function mailOwn(box,on,val){V2.mview=V2.mview||{};if(on)delete V2.mview[box.dataset.mk];else V2.mview[box.dataset.mk]='list';const w=box.querySelector('.v2dom'),c=box.querySelector('.v2mc'),sel=box.querySelector('.v2md');w.classList.toggle('own',on);
+  if(on){sel.value='*';c.value=val||'';c.focus()}else{sel.value='';sel.focus()}}
 document.addEventListener('input',ev=>{const t=ev.target;if(!t||!t.matches)return;
   if(t.matches('.v2ct[data-ct="phone"],form[data-v2form="staff"] [name="phone"],#v2login [name="ph"]')){
     const pos=t.selectionStart==null?t.value.length:t.selectionStart,before=t.value.slice(0,pos).replace(/\D/g,'').length,nv=fmtTel(t.value);
     if(nv!==t.value){t.value=nv;let k=0,c=0;while(c<nv.length&&k<before){if(/\d/.test(nv[c]))k++;c++}try{t.setSelectionRange(c,c)}catch(_){}}
     return}
   const box=t.closest&&t.closest('.v2mail');if(!box)return;
-  if(t.classList.contains('v2ml')&&t.value.includes('@')){const [l,...r]=t.value.split('@'),d=r.join('').trim().toLowerCase(),sel=box.querySelector('.v2md'),own=box.querySelector('.v2mc');
-    t.value=l.trim();if(MAILDOM.some(([x])=>x===d)){sel.value=d;own.hidden=true}else if(d){sel.value='*';own.hidden=false;own.value=d}sel.focus()}
+  if(t.classList.contains('v2ml')&&t.value.includes('@')){const [l,...r]=t.value.split('@'),d=r.join('').trim().toLowerCase(),sel=box.querySelector('.v2md');
+    t.value=l.trim();if(MAILDOM.some(([x])=>x===d)){box.querySelector('.v2dom').classList.remove('own');sel.value=d;sel.focus()}else if(d)mailOwn(box,true,d);else sel.focus()}
   mailSync(box,false)},true);
+document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('.v2mb');if(!b)return;ev.preventDefault();const box=b.closest('.v2mail');mailOwn(box,false);mailSync(box,false)},true);
 document.addEventListener('change',ev=>{const t=ev.target,box=t&&t.closest&&t.closest('.v2mail');if(!box||t.classList.contains('v2mh'))return;
-  if(t.classList.contains('v2md')){const own=box.querySelector('.v2mc');own.hidden=t.value!=='*';if(t.value==='*'){own.focus()}}
+  if(t.classList.contains('v2md')&&t.value==='*'){mailOwn(box,true,'');mailSync(box,false);return}
+  if(t.classList.contains('v2md')&&V2.mview)delete V2.mview[box.dataset.mk];
   mailSync(box,true)},true);
 function v2SendList(){if(typeof ezRows!=='function')return '';const rows=ezRows().filter(r=>r.ok),stat=e=>S.send[e.r]||{s:'대기'};
   const sel=rows.filter(r=>S.checked[r.e.r]!==false);
