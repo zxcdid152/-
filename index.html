@@ -3351,4 +3351,36 @@ render();
     if(t.matches('[data-livecode]')){LIVE.code=t.value.trim();try{sessionStorage.setItem('msdd-live-code',LIVE.code)}catch(_){}render()}},true);
 })();
 </script>
+<script>
+/* ===== 발송 실패 알림 팝업 (2026-12-16 유경 요청) =====
+   발송 버튼으로 보낸 뒤, 고른 사람 중 못 보낸 사람(실패·보류·연락처 없음)이나 문자·카톡 알림이 실패한 사람이 있으면 팝업으로 한 번 알려 준다. */
+(function(){if(typeof doSend!=='function')return;
+  const st=document.createElement('style');st.textContent=`.fpop{position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.fpop .fbox{background:#fff;color:#1f2633;border-radius:16px;max-width:460px;width:100%;max-height:86vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.25);padding:22px 22px 18px;font-family:inherit}
+.fpop h3{margin:0 0 6px;font-size:18px;color:#1f2633;font-weight:800;display:flex;align-items:center;gap:8px}.fpop h3 i{font-style:normal;width:26px;height:26px;border-radius:50%;background:#fde8e8;color:#e03131;display:inline-flex;align-items:center;justify-content:center;font-weight:800}
+.fpop p.s{margin:0 0 12px;color:#5b6578;font-size:13.5px}.fpop ul{list-style:none;margin:0 0 14px;padding:0;border:1px solid #f3c7c7;border-radius:10px;background:#fff8f8}
+.fpop li{padding:10px 12px;border-top:1px solid #f6dada;font-size:14px}.fpop li:first-child{border-top:0}.fpop li b{color:#c92a2a}.fpop li span{display:block;color:#5b6578;font-size:12.5px;margin-top:2px}
+.fpop .fact{display:flex;justify-content:flex-end}.fpop button{font:inherit;font-size:14px;font-weight:700;border:0;border-radius:10px;padding:10px 20px;background:#2f6fd6;color:#fff;cursor:pointer}`;
+  document.head.appendChild(st);
+  const E=v=>String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  function show(list,okN){const old=document.querySelector('.fpop');if(old)old.remove();
+    const d=document.createElement('div');d.className='fpop';d.setAttribute('role','alertdialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label','발송 실패 알림');
+    d.innerHTML=`<div class="fbox"><h3><i>!</i>보내지 못한 사람이 ${list.length}명 있어요</h3><p class="s">${okN?okN+'명은 보냈어요. ':''}아래 사람은 연락처를 고친 뒤 다시 보내 주세요.</p>
+     <ul>${list.map(x=>`<li><b>${E(x.name)}</b> · ${E(x.what)}<span>${E(x.why)}</span></li>`).join('')}</ul><div class="fact"><button type="button" data-fpok>확인</button></div></div>`;
+    const close=()=>{d.remove();document.removeEventListener('keydown',kd,true)},kd=ev=>{if(ev.key==='Escape'||ev.key==='Enter'){ev.preventDefault();close()}};
+    d.addEventListener('click',ev=>{if(ev.target===d||ev.target.closest('[data-fpok]'))close()});document.addEventListener('keydown',kd,true);
+    document.body.appendChild(d);d.querySelector('[data-fpok]').focus()}
+  window.showSendFailPop=show;
+  const _d=doSend;doSend=async function(){
+    if(S.sending)return _d.apply(this,arguments);
+    const v2=!!window.V2,pick=S.emps.filter(e=>v2?S.checked[e.r]!==false:!!S.checked[e.r]).filter(e=>(S.send[e.r]||{}).s!=='완료');
+    let r;try{r=await _d.apply(this,arguments)}finally{
+      try{const list=[];let okN=0;
+        pick.forEach(e=>{const x=S.send[e.r]||{},c=S.contacts[e.r]||{},ch=(S.chan||{})[e.r]||'';
+          if(x.s==='완료'||x.s==='예약'){okN++;const sb=(S.v2sub||{})[e.r];if(sb&&sb.s==='실패')list.push({name:e.name,what:(sb.ch==='알림톡'?'카카오톡':'문자')+' 알림 실패 (메일은 보냄)',why:sb.m||'알림을 보내지 못했어요'});return}
+          const em=String(c.email||'').trim(),mailCh=ch!=='문자'&&ch!=='알림톡'&&ch!=='sms'&&ch!=='kakao',why=mailCh&&(!x.m||/이메일 주소 없음/.test(x.m))?(!em?'메일 주소가 없어요':!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(em)?'메일 주소 형식이 맞지 않아요 ('+em+')':x.m||'보내지 못했어요'):x.m||(!em&&!c.phone?'연락처가 없어요':'보내지 못했어요');
+          list.push({name:e.name,what:x.s==='보류'?'보류':'발송 실패',why})});
+        if(list.length)setTimeout(()=>show(list,okN),60)}catch(_){}}
+    return r}})();
+</script>
 </body></html>
