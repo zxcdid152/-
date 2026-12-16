@@ -3092,7 +3092,7 @@ function cbCall(){const c=cbCos().find(x=>x.k===cbCoKey());
     <div class="cbtelbtns"><a class="btn pri" href="tel:${n}">전화 걸기</a><a class="btn" href="sms:${n}">문자</a><button class="btn" data-act="cbcopy" data-tel="${x.tel}">번호 복사</button></div></div>`};
   return `<div class="cbcard"><div class="cbch"><b>${esc(CB_OFFICE)}</b><span>담당 세무·노무사무소${c?' · '+esc(c.name):''}</span></div>${CB_STAFF.map(pc).join('')}
    <div class="cbnote">휴대폰에서는 바로 전화가 연결되고, 컴퓨터에서는 연결된 전화 앱이 열려요.</div></div>`}
-function cbHello(){cbBubble('bot',`<b>무엇을 도와드릴까요?</b><br>직원 명세서 찾기를 누르고 사업자등록번호나 상호를 적으면, 그 사업장 직원의 명세서와 월별 기록을 모아 보여 드려요.${CB_MENU()}`)}
+function cbHello(){cbBubble('bot',`<b>무엇을 도와드릴까요?</b><br>직원 이름을 적으면 그 직원의 명세서와 월별 기록을 바로 모아 보여 드려요. 사업장 상호나 사업자등록번호로도 찾을 수 있어요.${CB_MENU()}`)}
 /* 1) 직원 한눈에 */
 function cbPerson(p){const ms=p.months,mx=Math.max(1,...ms.map(x=>x.net||0)),sent=SENT.filter(x=>normCo(x.co)===normCo(p.co)&&x.name===p.name&&(!p.birth||!x.b6||x.b6===p.birth));
   const slipOf=m=>sent.filter(x=>x.month===m).sort((a,b)=>((a.at||a.sched)<(b.at||b.sched)?1:-1))[0];
@@ -3128,12 +3128,15 @@ function cbUnread(){const ck=cbCoKey(),L=SENT.filter(x=>(!ck||normCo(x.co)===ck)
    ${U.length>1?`<button class="btn sm pri cbwide" data-act="cbreall">안 읽은 ${U.length}명 모두 다시 보내기</button>`:''}</div>`}
 function cbAsk(q){q=String(q||'').trim();if(!q)return;
   if(q==='__who'){const C=cbCos();CB.co='';CB.mode=C.length?'biz':'';cbBubble('me','직원 명세서 찾기');
-    cbBubble('bot',C.length?`어느 사업장인가요? <b>사업자등록번호</b>나 <b>상호</b>를 적어 주세요.${cbChips(C.map(c=>[c.name,'__co:'+c.k]))}`:'아직 저장된 급여대장이 없어요. 급여대장을 먼저 올려 주세요.');return cbDraw()}
+    cbBubble('bot',C.length?`<b>직원 이름</b>을 바로 적거나, 사업장을 고르세요. <b>상호</b>나 <b>사업자등록번호</b>로도 찾을 수 있어요.${cbChips(C.map(c=>[c.name,'__co:'+c.k]))}`:'아직 저장된 급여대장이 없어요. 급여대장을 먼저 올려 주세요.');return cbDraw()}
   if(q.startsWith('__co:')){const c=cbCos().find(x=>x.k===q.slice(5));if(c){cbBubble('me',esc(c.name));cbPickCo(c)}return cbDraw()}
   if(CB.mode==='biz'&&!/안\s*읽|낼\s*돈|세금|보험|전화|통화|세무사|노무사/.test(q)){cbBubble('me',esc(q));const H=cbFindCo(q);
     if(H.length===1)cbPickCo(H[0]);
     else if(H.length>1)cbBubble('bot',`여러 사업장이 맞아요. 하나를 고르세요.${cbChips(H.map(c=>[c.name+(c.no?' · '+c.no:''),'__co:'+c.k]))}`);
-    else cbBubble('bot',`"${esc(q)}"에 맞는 사업장을 찾지 못했어요. 사업자등록번호 10자리나 상호를 다시 적어 주세요.${cbChips(cbCos().map(c=>[c.name,'__co:'+c.k]))}`);
+    else{const t=q.replace(/\s+/g,''),L=cbFind(t); /* 사업장 대신 직원 이름을 바로 적은 경우: 모든 사업장에서 찾아 바로 보여 줌 */
+      if(L.length===1){CB.mode='';cbBubble('bot',cbPerson(L[0]))}
+      else if(L.length>1){CB.mode='';cbBubble('bot',`같은 이름이 ${L.length}명 있어요. 누구인가요?<div class="cbchips">${L.map((p,i)=>`<button class="cbchip" data-act="cbpick" data-i="${i}" data-q="${esc(t)}">${esc(p.name)} · ${esc(p.co)}${p.birth?' · '+esc(p.birth.slice(0,2))+'년생':''}</button>`).join('')}</div>`)}
+      else cbBubble('bot',`"${esc(q)}"에 맞는 사업장이나 직원을 찾지 못했어요. 직원 이름, 상호, 사업자등록번호 10자리 중 하나를 다시 적어 주세요.${cbChips(cbCos().map(c=>[c.name,'__co:'+c.k]))}`)}
     return cbDraw()}
   cbBubble('me',esc(q));const t=q.replace(/\s+/g,''),ex=cbPeople().filter(p=>t.includes(p.name));
   if(ex.length&&!/안\s*읽|안\s*열|다시\s*보내/.test(q)){const L=cbFind(t);if(!L.length){const c=cbCos().find(x=>x.k===CB.co),N=[...new Set(cbPeople().filter(p=>normCo(p.co)===CB.co).map(p=>p.name))];cbBubble('bot',`${esc(c?c.name:'이 사업장')}에는 그 이름의 직원이 없어요. 아래에서 고르거나 다른 사업장을 찾아 주세요.${cbChips(N.slice(0,20).map(n=>[n,n]))}<div class="cbchips"><button class="cbchip ghost" data-act="cbq" data-q="__who">다른 사업장 찾기</button></div>`)}else if(L.length===1)cbBubble('bot',cbPerson(L[0]));else cbBubble('bot',`같은 이름이 ${L.length}명 있어요. 누구인가요?<div class="cbchips">${L.map((p,i)=>`<button class="cbchip" data-act="cbpick" data-i="${i}" data-q="${esc(t)}">${esc(p.name)} · ${esc(p.co)}${p.birth?' · '+esc(p.birth.slice(0,2))+'년생':''}</button>`).join('')}</div>`);return cbDraw()}
