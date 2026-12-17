@@ -595,12 +595,50 @@ function slipOf(sheet,aoa){const meta={},pairs=[];
     if(!x)continue;const num=parseNum(x.v);if(num===null||(m.conf<.9&&typeof x.v==='string'&&!/\d/.test(x.v)))continue;pairs.push({label:v.trim(),code:m.code,v:num,r,c:x.c,grp})}}
   if(!meta.name||!NAMEISH(meta.name.v)||pairs.filter(p=>STD[p.code].kind!=='total').length<3)return null;
   return {sheet,meta,pairs}}
+/* [2026-12-17] 직원 1명이 여러 줄인 급여대장(더존식: 머리글 3줄·직원 3줄, 예 1줄=성명·기본급, 2줄=입사일·공제합계, 3줄=지급합계·차인지급액)
+   보통 방식으로 성명 머리글을 못 찾을 때만, 머리글 K줄과 직원 K줄을 짝지어 한 줄로 펼친다. 셀 주소는 cellMap으로 원본 그대로 남긴다 */
+function stackOf(name,aoa){
+  const hasName=row=>(row||[]).some(v=>typeof v==='string'&&ROLE.name.includes(norm(v)));
+  const TOT=/합\s*계|소\s*계|총\s*계/;
+  for(let r0=0;r0<Math.min(aoa.length,16);r0++){
+    const h0=aoa[r0]||[],nc=h0.findIndex(v=>typeof v==='string'&&ROLE.name.includes(norm(v)));if(nc<0)continue;
+    for(const K of [3,2]){
+      const H=rng(r0,r0+K-1).map(r=>aoa[r]||[]);
+      if(rowScore(H[0])<3||H.slice(1).some(h=>rowScore(h)<1||hasName(h)||h.some(v=>typeof v==='number')))continue;
+      let emp=0,sub=0,ok=true,last=r0+K-1;
+      for(let r=r0+K;r+K-1<aoa.length;r+=K){
+        const first=aoa[r]||[],v=first[nc],ch=rng(r,r+K-1).map(x=>aoa[x]||[]);
+        if(NAMEISH(v)){
+          if(ch.slice(1).some(x=>NAMEISH(x[nc])||TOT.test(rowStr(x)))){ok=false;break}
+          if(!moneyRow(first)&&!first.some(x=>parseNum(x)!==null&&Math.abs(parseNum(x))>=1000)){ok=false;break}
+          ch.slice(1).forEach((x,k)=>x.forEach((y,c)=>{const n=parseNum(y);if(n!==null&&Math.abs(n)>=1000&&norm(H[k+1][c]))sub++}));
+          emp++;last=r+K-1;
+        }else if(TOT.test(rowStr(first))){last=r+K-1;break}
+        else if(!ch.some(x=>rowStr(x)||x.some(y=>parseNum(y)!==null)))continue;
+        else break;
+      }
+      if(!ok||!emp||!sub)continue;
+      const W=Math.max(...aoa.slice(r0,last+1).map(x=>(x||[]).length)),pad=x=>{const o=(x||[]).slice(0,W);while(o.length<W)o.push('');return o};
+      const flat=rows=>rows.reduce((o,x)=>o.concat(pad(x)),[]);
+      const gr=r0>0&&/지급|공제|수당/.test(rowStr(aoa[r0-1]))?aoa[r0-1]:null;
+      const grid=[],map=[];
+      if(gr){grid.push(flat(H.map(()=>gr)));map.push([])}
+      grid.push(flat(H));map.push([]);
+      for(let r=r0+K;r+K-1<=last;r+=K){const ch=rng(r,r+K-1);if(!ch.some(x=>rowStr(aoa[x])||(aoa[x]||[]).some(y=>parseNum(y)!==null)))continue;
+        grid.push(flat(ch.map(x=>aoa[x])));map.push(ch.reduce((o,x)=>o.concat(rng(0,W-1).map(c=>name+'!'+XLSX.utils.encode_cell({r:x,c}))),[]))}
+      const text=aoa.slice(0,gr?r0-1:r0).map(rowStr).filter(Boolean).join(' | ');
+      return {stack:true,K,sheet:name,grid,map,hr:gr?1:0,tr:false,two:false,score:rowScore(grid[gr?1:0]),keep:null,own:'',text,n:emp,month:monthOf(name,'',text)};
+    }
+  }
+  return null}
 function findTables(){const T=[],slips=[];MONTH_GUESS=false;
   for(const [name,aoa] of Object.entries(S.sheets)){
     const sl=slipOf(name,aoa);if(sl){slips.push(sl);continue}
     const a=scoreGrid(aoa),t=scoreGrid(transpose(aoa));
     if(t.score>a.score){if(t.score>=5){const text=aoa.slice(0,8).map(rowStr).filter(Boolean).join(' | ');T.push({sheet:name,tr:true,hr:t.hr,two:t.two,score:t.score,keep:null,own:'',text,n:Math.max(0,aoa[0]?aoa[0].length-1:0),month:monthOf(name,'',text)})}continue}
-    const hs=headRows(aoa);if(!hs.length)continue;
+    const hs=headRows(aoa);
+    {const st=stackOf(name,aoa);if(st){T.push(st);continue}}
+    if(!hs.length)continue;
     const P=hs.map((h,i)=>{const st=h.hr-(h.two?1:0);let tf=st;if(i===0)tf=0;else{const lim=hs[i-1].hr+1;while(tf-1>=lim&&!(aoa[tf-1]||[]).some(isNumCell))tf--}return Object.assign({},h,{st,tf})});
     P.forEach((p,i)=>{p.end=i<P.length-1?P[i+1].tf-1:aoa.length-1});
     const near=p=>{for(let r=p.st-1;r>=p.tf;r--)if(rowStr(aoa[r]))return r;return -1};
@@ -632,7 +670,8 @@ function analyze(){
   if(!why&&T.length>1)why='담당자가 고른 표';
   const best=T[pick];S.tables=T.map(t=>({sheet:t.sheet,hr:t.hr,own:t.own,month:t.month,n:t.n,score:t.score}));S.tablePick=pick;S.tableWhy=why;
   S.cellMap=null;S.slipSheets=null;
-  if(best.slip){const labels=[],metaK=['name','birth','id','dept','pos'];
+  if(best.stack){S.sheetName=best.sheet;S.raw=best.grid;S.transposed=false;S.grid=best.grid;S.hr=best.hr;S.twoRow=false;S.cellMap=best.map;}
+  else if(best.slip){const labels=[],metaK=['name','birth','id','dept','pos'];
     best.slips.forEach(x=>x.pairs.forEach(p=>{if(!labels.some(l=>norm(l)===norm(p.label)))labels.push(p.label)}));
     const grid=[[...metaK.map(k=>ROLE[k][0]),...labels]],map=[[]],A=(sh,r,c)=>sh+'!'+XLSX.utils.encode_cell({r,c});
     best.slips.forEach(x=>{const row=[],mr=[];metaK.forEach(k=>{const m=x.meta[k];row.push(m?m.v:'');mr.push(m?A(x.sheet,m.r,m.c):'')});
@@ -657,7 +696,7 @@ function analyze(){
   const allTop=Object.values(S.sheets).map(a=>a.slice(0,3).map(rowStr).join(' ')).join(' | ');
   const vsrc=txt+' | '+allTop+' | '+(S.file||''),vm=vsrc.match(/(?:세무법인|노무법인|회계법인)\s+[가-힣A-Za-z0-9]{2,}/)||vsrc.match(/[가-힣A-Za-z0-9]*(세무회계|세무사무소|세무법인|노무법인|노무사무소|회계법인|회계사무소)/);
   S.vendor=vm?vm[0]:(S.file||'거래처 미상').replace(/\.[^.]+$/,'');
-  if(best.slip){const g0=S.raw;S.raw=S.sheets[best.slips[0].sheet];S.payCands=findPayDates();S.raw=g0} else
+  if(best.slip||best.stack){const g0=S.raw;S.raw=S.sheets[best.stack?best.sheet:best.slips[0].sheet];S.payCands=findPayDates();S.raw=g0} else
   S.payCands=findPayDates(); /* [v6] 임금지급일 */
   { /* [v11] 금액 단위: 제목·헤더에 “단위: 천원”이 있으면 ×1,000 */
     const ut=[txt,rowStr((S.grid||[])[S.hr])].join(' ').match(/단위\s*[:：]?\s*(천|백만|만)\s*원|\(\s*(천|백만|만)\s*원\s*\)|(천|백만|만)원\s*단위/);
@@ -665,7 +704,7 @@ function analyze(){
   const tot=S.cols.filter(x=>!x.role&&x.code&&STD[x.code].kind==='total').map(x=>STD[x.code].label);
   const fxN=S.fx&&S.fx[S.sheetName]?Object.keys(S.fx[S.sheetName]).length:0;
   S.fmt=[...(S.src&&S.src.kind==='csv'?[`CSV 파일 (${S.src.enc})`]:[]),...(S.src&&S.src.kind==='pdf'?[`${S.src.photo?'사진':'PDF '+S.src.pages+'쪽'} → 글자 위치로 표를 다시 만들어 읽음 (출처는 “n번째 줄 n번째 칸”)`]:[]),...(S.src&&S.src.ocr?[`${S.src.photo?'사진은':'스캔본 '+S.src.ocr.join('·')+'쪽은'} 글자 인식(OCR)으로 읽음 → 모든 금액 원본 대조 필요`]:[]),
-    ...(best.slip?[`직원 1명 = 시트 1장인 명세서형 양식 → 시트 ${best.slips.length}장을 한 표로 모음`]:[]),...(S.unit>1?[`금액 단위 “${S.unitTxt}” → 모든 금액 ×${S.unit.toLocaleString()}로 읽음`]:[]),
+    ...(best.stack?[`직원 1명이 ${best.K}줄인 양식(머리글도 ${best.K}줄) → 줄마다 머리글과 짝지어 직원 1명 = 1줄로 펼쳐 읽음 (원본 셀 주소는 그대로)`]:[]),...(best.slip?[`직원 1명 = 시트 1장인 명세서형 양식 → 시트 ${best.slips.length}장을 한 표로 모음`]:[]),...(S.unit>1?[`금액 단위 “${S.unitTxt}” → 모든 금액 ×${S.unit.toLocaleString()}로 읽음`]:[]),
     ...(S.monthGuess?[`귀속월 ${S.payMonth}: 원본에 연도가 없어 올해로 추정(확인 필요)`]:[]),...(S.nameGuess?[`성명 열 제목이 “${S.nameGuess}” → 이름처럼 보이는 열을 성명으로 봄`]:[]),...(T.length>1?[`급여 표 ${T.length}개 발견 → “${tLabel(T[pick])}” 사용 (${why})`]:[]),...(fxN?[`원본 수식 ${fxN}개 읽음 → 합계가 안 맞으면 수식에서 원인을 찾음`]:[]),best.tr?'항목이 세로로 놓인 양식 → 가로/세로 방향을 바꿔 읽음':'직원이 행으로 놓인 표준형 양식',
     S.twoRow?'헤더가 2줄 → 위·아래 줄을 합쳐 읽음 (세로 병합 셀의 사원명·차인지급액 등 복원)':S.useGroup?'지급/공제 구역이 나뉜 2단 헤더 (병합 셀 채움)':'단일 행 헤더',
     S.hr>0?'헤더 위 제목·안내 '+S.hr+'줄 건너뜀':'헤더가 첫 줄',
@@ -842,7 +881,7 @@ const selKey=s=>!s?'':s.t==='item'?`i|${s.r}|${s.code}`:s.t==='sum'?`s|${s.r}|${
 const active=()=>S.issues.filter(i=>!S.resolved[i.key]);
 /* ============ [v4] 오류 안내 메모: 무슨 오류 / 가능한 원인 / 다음 행동 ============ */
 /* [v10] 원본 수식으로 원인 짚기: 같은 열 다른 직원 수식과 비교, 수식이 빠뜨린 항목 열 찾기 */
-function fxAt(r,c){if(!S.fx||S.transposed)return undefined;const m=S.fx[S.sheetName];if(!m)return undefined;return m[XLSX.utils.encode_cell({r,c})]||null}
+function fxAt(r,c){if(!S.fx||S.transposed)return undefined;if(S.cellMap){const a=(S.cellMap[r]||[])[c];if(!a)return undefined;const i=a.lastIndexOf('!'),m=S.fx[a.slice(0,i)];return m?(m[a.slice(i+1)]||null):undefined}const m=S.fx[S.sheetName];if(!m)return undefined;return m[XLSX.utils.encode_cell({r,c})]||null}
 function fxCols(f,r){const cols=new Set();f.replace(/\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?/g,(m,a,ra,b,rb)=>{if(+ra!==r+1||(b&&+rb!==r+1))return m;const c1=XLSX.utils.decode_col(a),c2=b?XLSX.utils.decode_col(b):c1;for(let c=Math.min(c1,c2);c<=Math.max(c1,c2);c++)cols.add(c);return m});return cols}
 const fxPat=(f,r)=>f.replace(/\$?([A-Z]{1,3})\$?(\d+)/g,(m,a,n)=>a+(+n===r+1?'#':n));
 function fxCause(e,col,w){const f=fxAt(e.r,col);if(f===undefined)return [];const out=[],cell=addr(e.r,col);
